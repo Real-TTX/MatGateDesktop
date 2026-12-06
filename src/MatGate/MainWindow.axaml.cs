@@ -20,8 +20,8 @@ namespace MatGate;
 
 /// <summary>
 /// The main window: Verbindungen, Ordner, Zugangsdaten, Matgate, Desk, Einstellungen and About in one window (DESK-03/04). Forms open on top of a
-/// section and "Zurück" (or Esc) returns to where they were opened. Closing the window only hides it: MatGate keeps running in the
-/// tray / menu bar (sessions stay open). The menu is the library as a tree (<see cref="LibraryNav"/>: a folder shows its connections) with
+/// section and "Zurück" (or Esc) returns to where they were opened. Closing the window only hides it when "Anwendung ins Tray minimieren" is
+/// on: MatGate keeps running in the tray / menu bar (sessions stay open); off, closing it ends MatGate (TrayBehavior). The menu is the library as a tree (<see cref="LibraryNav"/>: a folder shows its connections) with
 /// the other sections below it. Keys: Ctrl/Cmd+1…5 the sections (2: the folder page), +, the settings, +B fold the menu, +N a new
 /// connection, +F the search, Esc back.
 /// </summary>
@@ -66,7 +66,7 @@ public partial class MainWindow : MatWindow
         TitleBar.CloseRequested += (_, e) =>
         {
             e.Handled = true;
-            Hide();
+            CloseToTrayOrExit();
         };
 
         var command = Ui.CommandKey.Name;
@@ -222,6 +222,7 @@ public partial class MainWindow : MatWindow
     /// <summary>Tray, second start, Dock: show the window in front.</summary>
     public void ShowFromTray()
     {
+        TrayBehavior.ApplyDock(windowShown: true);
         Show();
         if (WindowState == WindowState.Minimized)
         {
@@ -527,14 +528,37 @@ public partial class MainWindow : MatWindow
 
     protected override void OnClosing(WindowClosingEventArgs e)
     {
-        // The X (and Alt+F4) only hides: MatGate keeps running in the tray / menu bar.
+        // The X (and Alt+F4) only hides: MatGate keeps running in the tray / menu bar – unless "Anwendung ins Tray minimieren" is off:
+        // then it ends.
         if (!IsExiting)
         {
             e.Cancel = true;
-            Hide();
+            CloseToTrayOrExit();
         }
 
         base.OnClosing(e);
+    }
+
+    /// <summary>
+    /// Raised when closing the window should end MatGate ("Anwendung ins Tray minimieren" is off); App ends it. Tests listen here instead of
+    /// ending the test host.
+    /// </summary>
+    public event EventHandler? ExitRequested;
+
+    /// <summary>
+    /// The X, Alt+F4 and Cmd+W: into the tray when "Anwendung ins Tray minimieren" is on (macOS: out of the Dock as well, unless a session
+    /// is in a window of its own), else MatGate ends with its sessions, like "Beenden".
+    /// </summary>
+    public void CloseToTrayOrExit()
+    {
+        if (!TrayBehavior.MinimizeToTray)
+        {
+            ExitRequested?.Invoke(this, EventArgs.Empty);
+            return;
+        }
+
+        Hide();
+        TrayBehavior.ApplyDock(windowShown: SessionHub.Windows.Any());
     }
 
     private void OnPreviewKeyDown(object? sender, KeyEventArgs e)
