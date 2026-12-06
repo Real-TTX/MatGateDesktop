@@ -52,7 +52,8 @@ the app follows MatDesign's rules DESK, TRAY, SETUP.
   - `DeskEndToEndTests` (opt-in): the connection type Desk against a real Matgate and real agents in desk mode (`matgate-agent desk --server <address>` with
     `MATGATE_AGENT_SCREEN_TEST=1` and a console that answers y; a second one that answers n). `MATGATE_E2E_DESK`, `_DESK_USER`, `_DESK_PASSWORD`, `_HOST_ID`,
     `_HOST_PASSWORD`, optional `_DECLINE_ID`, `_DECLINE_PASSWORD`, `_SEND_INPUT=1` (only for a host in test mode). Matgate and agent are started natively (`dotnet`), no Docker.
-  Tests never touch real data, the Keychain, the registry or LaunchAgents (`TestData`).
+  Tests never touch real data, the Keychain, the registry or LaunchAgents (`TestData`); a test's main window only hides where closing
+  it would end MatGate (`TestWindows.HiddenOnExit`).
 - **Snapshots:** `dotnet run --project src/MatGate -- --snapshot docs/images` draws every window headless (light, dark, 1x) from
   `SampleData` (Core: folders Büro, Kunden › Müller GmbH, Labor; credentials; RDP/VNC/SSH connections; a Matgate; for the snapshots also
   `CreateFilesWebDatabase`: an SMB share, a website, a database; `CreateDesk`: a desk server and a Desk connection) with pinned clock
