@@ -80,7 +80,7 @@ src/MatGate.Core       (no UI) models, business layer (static classes), infrastr
   MatCloud/             COPY of MatCloud's contract 1.8.0 (CloudApps.Gate, general sync, sign-in, CloudHandoff)
   Models/               DeskAccount (a desk server of this computer: Desk-API v1, its features as last asked - CanViewOnly -, token in the vault), Library (RemoteFolder, RemoteConnection (+ SessionOnMatgate, DeskAccountId, DeskServerUrl, DeskViewOnly, Url, RootPath, Database), StoredCredential, ConnectionProtocol
                         + ConnectionKind/ConnectionKinds (Screen, Terminal, Files, Web, Database; Matgate's names), ConnectVia, SessionQuality,
-                        LibraryData + Tombstone + SyncMark, ConnectionQuery, PagedList), AppSettings (MatgateAccount, CloudSettings; the main window WindowX / WindowY / WindowWidth / WindowHeight / WindowMode – MatDesktop's MatWindowPlacement, only SettingsService.Remember writes it), MatgateLibrary
+                        LibraryData + Tombstone + SyncMark, ConnectionQuery, PagedList), AppSettings (MatgateAccount, CloudSettings; MinimizeToTray = "Anwendung ins Tray minimieren", off by default; the main window WindowX / WindowY / WindowWidth / WindowHeight / WindowMode – MatDesktop's MatWindowPlacement, only SettingsService.Remember writes it), MatgateLibrary
                         (+ MatgateConnectionDraft),
                         InstallerConfig, BusinessException
   Business/             LibraryService (folders + connections: checks, normalising per protocol, search/filter/sort/pages, tombstones,
@@ -98,7 +98,7 @@ src/MatGate.Core       (no UI) models, business layer (static classes), infrastr
                         /app/api/relay/<id>), MatgateScreen (IScreenBackend of a session on Matgate: /app/api/screen/<id>, screen.tiles
                         = BGRX in zlib, acknowledged; keys as screen.input; screen.auth answered to Matgate); MatgateScreen.Desk.cs: its DESK MODE for a Desk connection, /app/api/desk/<id>/screen?picture=tiles - the same wire and tiles (ScreenTiles.Unpack of Mat.Remote.Contracts) plus the handshake desk.hello / desk.auth / desk.password / desk.accepted / desk.denied (DeskPhase, DeskScreenCallbacks, DeskDeniedException); no sound, clipboard, resize or quality there (plan step 9.2, the other computer shows its own size; the session view offers none of them and the full-screen menu neither "Anzeige" nor sound; Strg+Alt+Entf yes); the password question closes when the session ends; the MODES (step 10): the hello names "view" or "control" when the server lists `viewmode` (an account saved before the features were kept is asked again when "Nur ansehen" matters; a server without it refuses "Nur ansehen" before connecting), the mode that counts is `desk.accepted.mode` / `desk.mode` (never more than asked: control only as "granted"), in view nothing reaches the other computer (Input, Strg+Alt+Entf, clipboard dropped here - the host and the server drop it too), `RequestControl()` sends `desk.requestControl` once until answered, `DeskScreenCallbacks.ModeChanged`, `ModeText` the words of each reason, `view_unsupported` = the host cannot be watched only; CloudSyncService (sign-in,
                         loop push → pull → long poll) - Syncs/SetParts: what goes through the cloud (CloudSettings.SyncLibrary, SyncCredentials; switched on again: LastRevision 0, catch up) + CloudSyncItems (collections folders/connections/credentials), SettingsService,
-                        AccessPolicy, AutostartService, InstallService, InstallerOptions, UpdateService (after an update asked for in the window it comes back with the window: a marker, TakeShowWindowAfterUpdate), MacAppBundle, SampleData
+                        AccessPolicy, AutostartService, InstallService, InstallerOptions (installer.json – embedded, and as "installer" in the update manifest –: desktop shortcut, autostart (off), automatic updates, minimizeToTray (off); --quiet / --update / --configure with --desktop-shortcut / --autostart / --automatic-updates / --cli-path / --minimize-to-tray =yes|no, a wrong value = exit code 2), UpdateService (after an update asked for in the window it comes back with the window: a marker, TakeShowWindowAfterUpdate), MacAppBundle, SampleData
   Terminal/             TerminalBuffer (the xterm emulator: cells, colours, scroll regions, alternate screen, scrollback, replies; no UI), TerminalPalette
   Infrastructure/       LibraryStore (library.json + vault.json, atomic writes, the cloud's pending rows), MatgateStore (matgate/<account>.json), KnownHostsStore (known_hosts.json),
                         LoopbackCallback (the browser comes back to 127.0.0.1), SettingsStore, TokenStore
@@ -106,13 +106,21 @@ src/MatGate.Core       (no UI) models, business layer (static classes), infrastr
                         ProblemReports
   Platform/             WindowActivation, Windows/ShellLink, Windows/EnvironmentChange
 src/MatGate            (Avalonia app)
-  App / Program         start-up, setup mode, single instance, tray, cloud sync; the end closes the sessions
+  App / Program         start-up, setup mode, single instance, tray, cloud sync; the end closes the sessions; MainWindow.ExitRequested ends it like the
+                        tray's "Beenden"; a start in the background (--autostart, --tray) stays hidden only with MinimizeToTray on
+  TrayBehavior          "Anwendung ins Tray minimieren" (AppSettings.MinimizeToTray, off by default; Title / Description = the words of the setup and
+                        Einstellungen): on, the tray icon is shown and closing the main window only hides it; off, no tray icon (ApplyTrayIcon at start
+                        and on SettingsService.Changed – the TrayIcon object stays, notifications are MatNotification windows) and closing the main
+                        window ends MatGate with its sessions. macOS: ShowInDock = !MinimizeToTray at start, ApplyDock(windowShown) switches the
+                        activation policy – when on, in the Dock only while a window is shown (the main window, or a session in a window of its own:
+                        SessionHub keeps it there), always when off
   MainWindow            starts where it was (MatWindow.RestorePlacement: off the screens connected now centred in its default size, maximised or full screen again
                         on the screen where it was – else the primary one – with normal bounds that fit; PlacementChanged → SettingsService.Remember);
                         MatTitleBar (open sessions in the middle), the menu LibraryNav (in place of MatNav): the library as a tree with
                         Alle Verbindungen (a folder shows its connections), below Zugangsdaten, Matgate, Desk | Einstellungen; foot: cloud state,
                         version = About; width at a splitter (remembered), folded a rail. Maximized, its content keeps OffScreenMargin away from the edges (else Windows cuts off the caption buttons and the status bar). Forms on top with a back stack (Zurück/Esc).
-                        Ctrl/Cmd+1…5 (2: the folder page), +, , +N, +F, +B
+                        Ctrl/Cmd+1…5 (2: the folder page), +, , +N, +F, +B. The X, Alt+F4 and the title bar's close go through CloseToTrayOrExit
+                        (on: hide; off: ExitRequested)
   Pages/                ConnectionsPage + ConnectionForm (Allgemein | Anmeldung | Anzeige | Gateway | Notizen), FolderPages (list + form),
                         CredentialPages (list + form with Verwendung), MatgatePages (list + form: Allgemein | Verbindungen), DeskPages (the desk servers: list + form, sign-in in the browser),
                         MatgateConnectionForm (a connection IN Matgate: create/change/delete as Matgate allows), SettingsPage (Allgemein | Sitzungen |
