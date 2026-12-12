@@ -8,7 +8,7 @@ namespace MatGate.Core.Infrastructure;
 /// <summary>What a secret is: it decides the Keychain service (macOS) and the DPAPI entropy (Windows).</summary>
 internal enum SecretKind
 {
-    /// <summary>The device token of ThixCloud.</summary>
+    /// <summary>The device token of MatCloud.</summary>
     Cloud,
 
     /// <summary>A password of the vault (saved credentials).</summary>

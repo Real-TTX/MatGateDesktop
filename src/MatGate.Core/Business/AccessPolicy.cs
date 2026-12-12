@@ -16,7 +16,7 @@ namespace MatGate.Core.Business;
 ///   macOS:   a configuration profile for the domain info.schmoldt.matgate.desktop (/Library/Managed Preferences)
 /// Policies:
 ///   LockConfiguration     settings, folders, connections and credentials are read-only (connecting still works)
-///   DisableCloud          no connection to ThixCloud (the library is not synced)
+///   DisableCloud          no connection to MatCloud (the library is not synced)
 ///   DisableUpdates        no update check, no update installation
 ///   DisableMatgate        no Matgate accounts, no connection "über Matgate"
 ///   DisableSavedPasswords passwords are never stored: MatGate asks for them at every connect
@@ -71,7 +71,7 @@ public static class AccessPolicy
     {
         if (IsCloudDisabled)
         {
-            throw new BusinessException("Der Abgleich mit der ThixCloud wurde von einem Administrator deaktiviert (Richtlinie DisableCloud).");
+            throw new BusinessException("Der Abgleich mit der MatCloud wurde von einem Administrator deaktiviert (Richtlinie DisableCloud).");
         }
     }
 

@@ -199,7 +199,7 @@ internal static class LibraryStore
     }
 }
 
-/// <summary>The collections of MatGate in the general sync of ThixCloud (app "gate").</summary>
+/// <summary>The collections of MatGate in the general sync of MatCloud (app "gate").</summary>
 public static class SyncCollections
 {
     public const string Folders = "folders";

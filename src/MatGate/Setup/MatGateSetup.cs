@@ -76,7 +76,7 @@ internal static class MatGateSetup
         {
             MatSetupMode.Uninstall =>
             [
-                MatSetupStep.Uninstall("Programm, Startmenü-Eintrag, Desktop-Verknüpfung und Autostart werden entfernt. Verbindungen in der ThixCloud bleiben in der Cloud."),
+                MatSetupStep.Uninstall("Programm, Startmenü-Eintrag, Desktop-Verknüpfung und Autostart werden entfernt. Verbindungen in der MatCloud bleiben in der Cloud."),
             ],
             MatSetupMode.Update =>
             [
@@ -87,7 +87,7 @@ internal static class MatGateSetup
                 // SETUP-03: for the user, without administrator rights, and where to. The folder on a line of its own: wrapped
                 // inside a sentence the path breaks after "C:".
                 MatSetupStep.Welcome(
-                    "MatGate verwaltet deine Remote-Verbindungen an einem Ort – Remote Desktop, VNC und SSH, mit Ordnern und gespeicherten Zugangsdaten. Auf Wunsch gleich auf allen Geräten über die ThixCloud, optional über einen MatGate-Server.",
+                    "MatGate verwaltet deine Remote-Verbindungen an einem Ort – Remote Desktop, VNC und SSH, mit Ordnern und gespeicherten Zugangsdaten. Auf Wunsch gleich auf allen Geräten über die MatCloud, optional über einen MatGate-Server.",
                     Note($"Wird für dein Benutzerkonto installiert – ohne Administratorrechte – nach\n{programFolder}")),
                 MatSetupStep.WithOptions(null, [.. Options()]),
             ],
@@ -104,7 +104,7 @@ internal static class MatGateSetup
             InstalledVersion = installedVersion ?? "eine ältere Version",
             Finish = finish,
             DeleteDataText = "Auch meine Verbindungen und Zugangsdaten löschen",
-            DeleteDataDescription = "Verbindungen, Ordner, Zugangsdaten mit Passwörtern und Einstellungen auf diesem Computer. Ohne Haken bleiben sie für eine spätere Installation erhalten. Was in der ThixCloud liegt, bleibt dort.",
+            DeleteDataDescription = "Verbindungen, Ordner, Zugangsdaten mit Passwörtern und Einstellungen auf diesem Computer. Ohne Haken bleiben sie für eine spätere Installation erhalten. Was in der MatCloud liegt, bleibt dort.",
         });
         return window;
     }
