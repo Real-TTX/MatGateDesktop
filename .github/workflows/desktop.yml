@@ -248,6 +248,10 @@ jobs:
           }
           JSON
           python3 -m json.tool matgate-update.json
+          # ThixGate (the old name, until the rename) still asks thixgate-update.json: the same manifest under that name lets its updater install
+          # this version (it takes the setup by "setup"/"packages" and, on macOS, any *.app of the zip); the program then takes over the old
+          # installation (LegacyInstallation, MatDesktop's MatLegacyInstall).
+          cp matgate-update.json thixgate-update.json
           ls -l
 
       - uses: actions/upload-artifact@v4
@@ -276,7 +280,7 @@ jobs:
           fi
           shopt -s nullglob
           gh release upload "$tag" artifacts/MatGateSetup.exe artifacts/MatGate-macOS-*.zip artifacts/MatGate-macOS-*.dmg --clobber
-          gh release upload "$tag" artifacts/matgate-update.json --clobber
+          gh release upload "$tag" artifacts/matgate-update.json artifacts/thixgate-update.json --clobber
           gh release edit "$tag" --title "$title – $version"
           echo "Published $version to $tag"
 
