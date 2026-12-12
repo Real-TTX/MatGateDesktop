@@ -59,15 +59,23 @@ public sealed partial class UiTests
     }
 
     [AvaloniaTheory]
-    [InlineData("full screen")]
-    [InlineData("full screen over monitors")]
-    [InlineData("window")]
-    public void Back_in_its_tab_the_session_fits_with_its_status_bar(string way)
+    [InlineData("full screen", 1360, 860)]
+    [InlineData("full screen over monitors", 1360, 860)]
+    [InlineData("window", 1360, 860)]
+    [InlineData("full screen", 1024, 640)]
+    [InlineData("window", 1024, 640)]
+    [InlineData("full screen", 1536, 816)]
+    [InlineData("window", 1536, 816)]
+    [InlineData("full screen", 1920, 1040)]
+    [InlineData("full screen over monitors", 1920, 1040)]
+    [InlineData("window", 1920, 1040)]
+    [InlineData("window", 2560, 1400)]
+    public void Back_in_its_tab_the_session_fits_with_its_status_bar(string way, double width, double height)
     {
         using var data = new TestData();
         SettingsService.Update(settings => settings with { OpenSessionIn = OpenSessionIn.Tab, ConfirmCloseSession = false, ShowSessionStatus = true });
         var connection = LibraryService.SaveConnection(new RemoteConnection { Name = "Terminalserver", Host = "127.0.0.1", Port = 1 });
-        var window = Open();
+        var window = Open(width, height);
         try
         {
             var view = SessionHub.Open(connection);
@@ -109,6 +117,7 @@ public sealed partial class UiTests
             Assert.True(after.Status.Bottom <= window.Bounds.Height + 0.5, $"Statusleiste {after.Status} reicht unter das Fenster {window.Bounds}");
             Assert.Equal(before.View, after.View);
             Assert.Equal(before.Status, after.Status);
+            Save(window, $"docked-back-{way.Replace(' ', '-')}-{width}x{height}");
         }
         finally
         {
