@@ -10,7 +10,7 @@ every connection opens as a tab of MatGate's main window (or a window of its own
 Desktop and VNC with Matgate's engine, SSH in MatGate's own terminal, files and databases with Matgate's clients (Mat.Remote/Files,
 Mat.Remote/Database), websites in the system's browser engine (WebView2 on Windows, WKWebView on macOS). **Matgate first:** the remote engine is Matgate's own (`Mat.Remote`, submodule `external/Matgate`), so a connection
 means the same in both and an engine fix lands once. MatGate is the **on-premise** alternative: it needs no Matgate. Optional:
-**ThixCloud** (MatCloud, sibling repository `../MatCloud`, app id `gate`, general sync) keeps folders, connections and credentials –
+**MatCloud** (sibling repository `../MatCloud`, app id `gate`, general sync) keeps folders, connections and credentials –
 never a password – the same on every device; **Matgate** accounts (app API of Matgate 0.58+: sign-in in the browser, its library, connecting through its relay or as a session on Matgate, writing connections back; see
 `docs/matgate-plan.md` in Matgate); **Desk servers** (Matgate 0.66+, MatDesk - everything that speaks the Desk-API v1, found by `/app/api/desk/info`) for the connection type **Desk** (Desk-ID @ account: a computer that shares its screen with a supporter - QuickDesk, MatDesk "share this PC", an agent in desk mode - shown in the same viewer as a remote desktop, with the handshake of the Desk-API: password, question at the other computer; Matgate's `docs/matdesk-plan.md`, step 9.4; modes "Steuern" / "Nur ansehen" with "Steuerung anfordern", step 10). UI language German; code, comments and identifiers English.
 
@@ -116,7 +116,7 @@ src/MatGate            (Avalonia app)
   Pages/                ConnectionsPage + ConnectionForm (Allgemein | Anmeldung | Anzeige | Gateway | Notizen), FolderPages (list + form),
                         CredentialPages (list + form with Verwendung), MatgatePages (list + form: Allgemein | Verbindungen), DeskPages (the desk servers: list + form, sign-in in the browser),
                         MatgateConnectionForm (a connection IN Matgate: create/change/delete as Matgate allows), SettingsPage (Allgemein | Sitzungen |
-                        ThixCloud | Updates | Erweitert), AboutPage
+                        MatCloud | Updates | Erweitert), AboutPage
   Sessions/             TerminalView (draws a TerminalBuffer, keys via TerminalKeys, selection, clipboard, mouse reports) for SSH in a SessionView;
                         ISessionPanel for the rest: FilesView (the file manager), DatabaseView (explorer - its width at a splitter, remembered; the right mouse button as in Management Studio: Oberste 100 Zeilen auswählen = DatabaseSession.SelectTop, run at once - + QueryDocument, RowsDocument,
                         DesignDocument; ResultGrids = Avalonia's DataGrid), WebPanel (IBrowser: WebView2Browser on Windows - package

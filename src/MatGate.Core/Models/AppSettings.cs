@@ -149,7 +149,7 @@ public sealed record MatgateAccount
     public bool IsSignedIn => DeviceId is not null;
 }
 
-/// <summary>The connection to ThixCloud (MatCloud). The device token is stored protected (DPAPI / Keychain), not in here.</summary>
+/// <summary>The connection to MatCloud. The device token is stored protected (DPAPI / Keychain), not in here.</summary>
 public sealed record CloudSettings
 {
     /// <summary>The address of the cloud, e.g. https://cloud.example.com. Empty = not connected.</summary>

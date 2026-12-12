@@ -8,7 +8,7 @@ using MatGate.Core.Models;
 namespace MatGate.Tests;
 
 /// <summary>
-/// The sync with ThixCloud's general sync (app "gate") against <see cref="FakeCloud"/>: two computers (two data folders and computer
+/// The sync with MatCloud's general sync (app "gate") against <see cref="FakeCloud"/>: two computers (two data folders and computer
 /// names) that keep folders, connections and credentials the same – new, changed, deleted – while a password never leaves its computer.
 /// </summary>
 public sealed class SyncTests : IDisposable

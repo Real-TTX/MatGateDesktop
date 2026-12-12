@@ -19,7 +19,7 @@ namespace MatGate;
 ///  - One instance per user and data folder (MatSingleInstance, DESK-05): a second start opens the window of the first one.
 ///  - "--autostart" (sign-in) and "--tray" (after an update) start hidden in the tray / menu bar - after an update asked for in the
 ///    window (or with the window open) the window shows again (UpdateService.TakeShowWindowAfterUpdate).
-///  - The cloud sync (ThixCloud) starts with the app; the end stops it and closes the open sessions.
+///  - The cloud sync (MatCloud) starts with the app; the end stops it and closes the open sessions.
 /// </summary>
 public partial class App : Application
 {
@@ -127,8 +127,8 @@ public partial class App : Application
     {
         if (await Task.Run(() => CloudSyncService.ConnectFromLauncherAsync()) is { } account)
         {
-            Ui.Post(() => _trayIcon?.ShowNotification("Mit der ThixCloud verbunden",
-                $"MatGate gleicht deine Verbindungen jetzt mit der ThixCloud ab (Konto {account}, angemeldet von ThixLauncher)."));
+            Ui.Post(() => _trayIcon?.ShowNotification("Mit der MatCloud verbunden",
+                $"MatGate gleicht deine Verbindungen jetzt mit der MatCloud ab (Konto {account}, angemeldet von ThixLauncher)."));
         }
     }
 
@@ -200,7 +200,7 @@ public partial class App : Application
         {
             if (status.State == CloudState.SignedOut)
             {
-                Ui.Post(() => _trayIcon?.ShowNotification("ThixCloud", status.Message, isWarning: true));
+                Ui.Post(() => _trayIcon?.ShowNotification("MatCloud", status.Message, isWarning: true));
             }
         };
     }

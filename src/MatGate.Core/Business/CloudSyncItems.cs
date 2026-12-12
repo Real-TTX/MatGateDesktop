@@ -7,7 +7,7 @@ using MatGate.Core.Models;
 namespace MatGate.Core.Business;
 
 /// <summary>
-/// MatGate's items in the general sync of ThixCloud (app "gate"): collections "folders", "connections" and "credentials"
+/// MatGate's items in the general sync of MatCloud (app "gate"): collections "folders", "connections" and "credentials"
 /// (key = the GUID, data = JSON of the item). A credential travels WITHOUT its password; "last used" and "is a password here" stay on
 /// each computer. Deleting is a tombstone. The last writer wins by UpdatedAt (MatCloud's rule).
 /// </summary>

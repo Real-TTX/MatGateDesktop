@@ -168,7 +168,7 @@ public partial class SettingsPage : UserControl
         CloudLogin.IsEnabled = !AccessPolicy.IsCloudDisabled;
         if (AccessPolicy.IsCloudDisabled)
         {
-            CloudMessage.Show("Von deiner Organisation festgelegt: der Abgleich mit der ThixCloud ist ausgeschaltet (Richtlinie DisableCloud).", InfoSeverity.Warning);
+            CloudMessage.Show("Von deiner Organisation festgelegt: der Abgleich mit der MatCloud ist ausgeschaltet (Richtlinie DisableCloud).", InfoSeverity.Warning);
         }
         else if (status.State == CloudState.SignedOut)
         {
@@ -233,7 +233,7 @@ public partial class SettingsPage : UserControl
     private async void OnResetClick(object? sender, RoutedEventArgs e)
     {
         if (!await ConfirmDialog.AskAsync(Ui.WindowOf(this), "Einstellungen zurücksetzen?",
-                "Erscheinungsbild, Sitzungen und Updates gehen auf den Anfang. Verbindungen, Zugangsdaten, ThixCloud und MatGate-Server bleiben.",
+                "Erscheinungsbild, Sitzungen und Updates gehen auf den Anfang. Verbindungen, Zugangsdaten, MatCloud und MatGate-Server bleiben.",
                 "Zurücksetzen", isDestructive: true))
         {
             return;
@@ -273,7 +273,7 @@ public partial class SettingsPage : UserControl
             if (await CloudSyncService.ConnectInBrowserAsync(ServerUrlBox.Text ?? "", DeviceNameBox.Text ?? "", start => Ui.Post(() => ShowBrowserCode(start)),
                     Ui.OpenExternal, _browserSignIn.Token))
             {
-                CloudMessage.Show("Verbunden. Deine Ordner, Verbindungen und Zugangsdaten werden jetzt mit der ThixCloud abgeglichen (ohne Passwörter).", InfoSeverity.Success);
+                CloudMessage.Show("Verbunden. Deine Ordner, Verbindungen und Zugangsdaten werden jetzt mit der MatCloud abgeglichen (ohne Passwörter).", InfoSeverity.Success);
             }
         }
         catch (BusinessException exception)
@@ -347,7 +347,7 @@ public partial class SettingsPage : UserControl
             FormErrors.ShowError(this, null, "");
             await CloudSyncService.ConnectAsync(ServerUrlBox.Text ?? "", UserNameBox.Text ?? "", PasswordBox.Text ?? "", DeviceNameBox.Text ?? "");
             PasswordBox.Text = "";
-            CloudMessage.Show("Verbunden. Deine Ordner, Verbindungen und Zugangsdaten werden jetzt mit der ThixCloud abgeglichen (ohne Passwörter).", InfoSeverity.Success);
+            CloudMessage.Show("Verbunden. Deine Ordner, Verbindungen und Zugangsdaten werden jetzt mit der MatCloud abgeglichen (ohne Passwörter).", InfoSeverity.Success);
         }
         catch (BusinessException exception)
         {

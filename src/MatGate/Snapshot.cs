@@ -271,7 +271,7 @@ internal static class Snapshot
         Save(window, folder, $"main-desk-connection-form-{theme}.png", report);
         window.GoBack();
 
-        // Einstellungen, every tab: ThixCloud with the address typed
+        // Einstellungen, every tab: MatCloud with the address typed
         var settingsPage = window.SettingsPage;
         settingsPage.ServerUrlBox.Text = CloudAddress;
         foreach (var tab in SettingsTabs)
@@ -308,7 +308,7 @@ internal static class Snapshot
 
     private static void RenderToast(string folder, string theme, SnapshotReport report)
     {
-        var toast = MatNotification.Show("ThixCloud", "Dieses Gerät wurde in der Cloud entfernt – bitte neu anmelden.", isWarning: true);
+        var toast = MatNotification.Show("MatCloud", "Dieses Gerät wurde in der Cloud entfernt – bitte neu anmelden.", isWarning: true);
         Settle(toast);
         Save(toast, folder, $"toast-{theme}.png", report);
         toast.Close();

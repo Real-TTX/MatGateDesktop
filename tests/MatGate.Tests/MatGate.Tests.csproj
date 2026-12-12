@@ -2,7 +2,7 @@
 
   <!--
     Tests of the core (no UI): the library (folders, connections, credentials) with every check, the vault, import/export, the engine
-    targets, the sync with ThixCloud against an in-memory cloud (two computers), Matgate accounts, setup, autostart and updates.
+    targets, the sync with MatCloud against an in-memory cloud (two computers), Matgate accounts, setup, autostart and updates.
     The UI is tested in MatGate.UiTests.
   -->
   <PropertyGroup>

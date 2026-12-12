@@ -683,9 +683,9 @@ public partial class MainWindow : MatWindow
             CloudState.Online => ($"Abgeglichen · {cloud.UserName}", "Mat.Success"),
             CloudState.Syncing => ("Gleiche ab …", "Mat.Accent"),
             CloudState.Connecting => ("Verbinde …", "Mat.Accent"),
-            CloudState.Offline => ("ThixCloud nicht erreichbar", "Mat.Warning"),
+            CloudState.Offline => ("MatCloud nicht erreichbar", "Mat.Warning"),
             CloudState.SignedOut => ("Abgemeldet – neu anmelden", "Mat.Danger"),
-            _ => cloud.IsConnected ? ("ThixCloud verbunden", "Mat.Success") : ("Mit ThixCloud verbinden", (string?)null),
+            _ => cloud.IsConnected ? ("MatCloud verbunden", "Mat.Success") : ("Mit MatCloud verbinden", (string?)null),
         };
         CloudDot.IsVisible = dot is not null;
         if (dot is not null)

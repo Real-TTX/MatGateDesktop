@@ -343,7 +343,7 @@ public sealed class ConnectionForm : UserControl
     public static async Task<bool> DeleteAsync(Control owner, RemoteConnection connection, Action<string, InfoSeverity> show)
     {
         if (!await ConfirmDialog.AskAsync(Ui.WindowOf(owner), "Verbindung löschen?",
-                $"„{connection.Name}“ wird gelöscht – auf allen Geräten, die mit der ThixCloud abgleichen.", "Löschen", isDestructive: true))
+                $"„{connection.Name}“ wird gelöscht – auf allen Geräten, die mit der MatCloud abgleichen.", "Löschen", isDestructive: true))
         {
             return false;
         }
