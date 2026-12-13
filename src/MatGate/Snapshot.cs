@@ -14,7 +14,7 @@ namespace MatGate;
 /// <summary>
 /// "MatGate --snapshot &lt;folder&gt;": draws the windows of MatGate into PNG files without a screen (Avalonia headless with Skia, the
 /// real windows, themes and fonts of the machine), in light and dark, at 1x and their natural size – the pictures of docs/images and of
-/// ThixLauncher's store, in MatDesktop's look. It works in a temporary data folder (Program sets it) filled with <see cref="SampleData"/>
+/// MatLauncher's store, in MatDesktop's look. It works in a temporary data folder (Program sets it) filled with <see cref="SampleData"/>
 /// (folders, credentials, RDP, VNC and SSH connections, a Matgate), with a pinned clock, version 1.0.0 on the release channel and a fixed
 /// computer name. No real session, tray icon, registry value, network or update check is touched.
 /// </summary>
