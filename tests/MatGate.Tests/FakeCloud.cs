@@ -56,7 +56,7 @@ internal sealed class FakeCloud : HttpMessageHandler
     /// <summary>The person confirms the code in the browser (signed in as <see cref="UserName"/>).</summary>
     public void Approve(string code) => SetLinkState(code, DeviceLinkState.Approved);
 
-    /// <summary>ThixLauncher on this computer asks for a sign-in of MatGate (already confirmed); returns the poll token it leaves for MatGate.</summary>
+    /// <summary>MatLauncher on this computer asks for a sign-in of MatGate (already confirmed); returns the poll token it leaves for MatGate.</summary>
     public string LeaveHandoff(string deviceName)
     {
         lock (_gate)
