@@ -339,6 +339,7 @@ public partial class App : Application
 
         if (request.Action is SetupAction.Install or SetupAction.Update)
         {
+            LegacyInstallation.AdoptBeforeFirstInstall();
             var exitCode = 0;
             try
             {
@@ -369,6 +370,7 @@ public partial class App : Application
 #endif
         if (isPublishedBuild && !InstallService.IsInstalledExecutable(ExecutablePath))
         {
+            LegacyInstallation.AdoptBeforeFirstInstall();
             Setup.MatGateSetup.Run(isUninstall: false, _ => EndProcess(0));
             return true;
         }
