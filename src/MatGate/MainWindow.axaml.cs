@@ -547,18 +547,46 @@ public partial class MainWindow : MatWindow
 
     /// <summary>
     /// The X, Alt+F4 and Cmd+W: into the tray when "Anwendung ins Tray minimieren" is on (macOS: out of the Dock as well, unless a session
-    /// is in a window of its own), else MatGate ends with its sessions, like "Beenden".
+    /// is in a window of its own), else MatGate ends with its sessions, like "Beenden" – with connected sessions and "Vor dem Schließen fragen"
+    /// on only after asking once (ExitAfterAskingAsync).
     /// </summary>
     public void CloseToTrayOrExit()
     {
         if (!TrayBehavior.MinimizeToTray)
         {
-            ExitRequested?.Invoke(this, EventArgs.Empty);
+            _ = ExitAfterAskingAsync();
             return;
         }
 
         Hide();
         TrayBehavior.ApplyDock(windowShown: SessionHub.Windows.Any());
+    }
+
+    private bool _askingToExit;
+
+    /// <summary>
+    /// Closing ends MatGate: with connected sessions and "Vor dem Schließen fragen" on it asks once (SessionHub.ConfirmExitAsync, the question
+    /// of "Trennen"); "Abbrechen" leaves everything open. A second close while it asks does not ask again.
+    /// </summary>
+    private async Task ExitAfterAskingAsync()
+    {
+        if (_askingToExit)
+        {
+            return;
+        }
+
+        _askingToExit = true;
+        try
+        {
+            if (await SessionHub.ConfirmExitAsync(this))
+            {
+                ExitRequested?.Invoke(this, EventArgs.Empty);
+            }
+        }
+        finally
+        {
+            _askingToExit = false;
+        }
     }
 
     private void OnPreviewKeyDown(object? sender, KeyEventArgs e)
