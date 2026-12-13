@@ -18,6 +18,10 @@ Stack: **.NET 10**, C#, **Avalonia 11.3** with **MatDesktop** (the desktop toolk
 xUnit (+ Avalonia.Headless). The scaffolding (setup, updates, autostart, tray, self test, snapshots, CI) comes from ThixSync / ThixTunnel;
 the app follows MatDesign's rules DESK, TRAY, SETUP.
 
+Tray-Standard (entschieden 13.12.2026): "Anwendung ins Tray minimieren" off and the autostart off for a new installation (an ordinary
+program); closing the main window then ends MatGate – with connected sessions and "Vor dem Schließen fragen" on it asks once first, as
+"Trennen" does. "Beenden" in the tray stays as it was. A settings.json without the value keeps the default (no migration).
+
 ## Build / run / test
 
 - Clone with the engine: `git clone --recurse-submodules …` (or `git submodule update --init`).
@@ -121,7 +125,8 @@ src/MatGate            (Avalonia app)
                         Alle Verbindungen (a folder shows its connections), below Zugangsdaten, Matgate, Desk | Einstellungen; foot: cloud state,
                         version = About; width at a splitter (remembered), folded a rail. Maximized, its content keeps OffScreenMargin away from the edges (else Windows cuts off the caption buttons and the status bar). Forms on top with a back stack (Zurück/Esc).
                         Ctrl/Cmd+1…5 (2: the folder page), +, , +N, +F, +B. The X, Alt+F4 and the title bar's close go through CloseToTrayOrExit
-                        (on: hide; off: ExitRequested)
+                        (on: hide; off: ExitRequested – with connected sessions and "Vor dem Schließen fragen" on only after the question of "Trennen",
+                        once: SessionHub.ConfirmExitAsync; "Abbrechen" leaves everything open)
   Pages/                ConnectionsPage + ConnectionForm (Allgemein | Anmeldung | Anzeige | Gateway | Notizen), FolderPages (list + form),
                         CredentialPages (list + form with Verwendung), MatgatePages (list + form: Allgemein | Verbindungen), DeskPages (the desk servers: list + form, sign-in in the browser),
                         MatgateConnectionForm (a connection IN Matgate: create/change/delete as Matgate allows), SettingsPage (Allgemein | Sitzungen |

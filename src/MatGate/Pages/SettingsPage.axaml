@@ -44,7 +44,7 @@
                   <ComboBoxItem Content="Im Vollbild" />
                 </ComboBox>
               </mat:MatSettingRow>
-              <mat:MatSettingRow Title="Vor dem Schließen fragen" Description="Fragt, bevor das Fenster einer verbundenen Sitzung geschlossen wird.">
+              <mat:MatSettingRow Title="Vor dem Schließen fragen" Description="Fragt, bevor das Fenster einer verbundenen Sitzung geschlossen wird – und bevor das Schließen des Hauptfensters MatGate mit verbundenen Sitzungen beendet.">
                 <ToggleSwitch x:Name="ConfirmCloseSwitch" OnContent="" OffContent="" AutomationProperties.Name="Vor dem Schließen fragen" />
               </mat:MatSettingRow>
               <mat:MatSettingRow Title="Monitore für Remote Desktop" Description="Ein Monitor: die Sitzung im Tab oder Fenster. Alle Monitore: im Vollbild über alle Monitore dieses Computers. Eine Verbindung kann es unter „Anzeige“ anders sagen.">

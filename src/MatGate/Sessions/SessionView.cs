@@ -306,8 +306,16 @@ public sealed partial class SessionView : UserControl, IScreenHost, ISshHost
             return true;
         }
 
-        return await ConfirmDialog.AskAsync(Ui.WindowOf(this), "Sitzung trennen?", $"Die Verbindung zu „{_connection.Name}“ wird getrennt. Auf dem Server laufen die Programme weiter.", "Trennen");
+        return await AskDisconnectAsync(Ui.WindowOf(this), [_connection.Name]);
     }
+
+    /// <summary>
+    /// The question of "Trennen" for one session or several (closing the main window with "Anwendung ins Tray minimieren" off ends them all:
+    /// SessionHub.ConfirmExitAsync); true: disconnect.
+    /// </summary>
+    internal static Task<bool> AskDisconnectAsync(Window? owner, IReadOnlyList<string> names) => names.Count == 1
+        ? ConfirmDialog.AskAsync(owner, "Sitzung trennen?", $"Die Verbindung zu „{names[0]}“ wird getrennt. Auf dem Server laufen die Programme weiter.", "Trennen")
+        : ConfirmDialog.AskAsync(owner, "Sitzungen trennen?", $"Die Verbindungen zu {string.Join(", ", names.Select(name => $"„{name}“"))} werden getrennt. Auf den Servern laufen die Programme weiter.", "Trennen");
 
     /// <summary>Ends the session for good (its tab or window closes).</summary>
     public void Shutdown() => Stop(null);

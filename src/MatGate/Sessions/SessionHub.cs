@@ -107,6 +107,21 @@ public static class SessionHub
         }
     }
 
+    /// <summary>
+    /// Closing the main window ends MatGate ("Anwendung ins Tray minimieren" off): with connected sessions and "Vor dem Schließen fragen" on it
+    /// asks once – the question of "Trennen" – before; true: end MatGate (its sessions with it), false: everything stays open.
+    /// </summary>
+    public static async Task<bool> ConfirmExitAsync(Window? owner)
+    {
+        var connected = Views.Where(view => view.IsConnected).Select(view => view.Connection.Name).ToList();
+        if (connected.Count == 0 || !SettingsService.Get().ConfirmCloseSession)
+        {
+            return true;
+        }
+
+        return await SessionView.AskDisconnectAsync(owner, connected);
+    }
+
     /// <summary>The application ends: every session is closed without asking.</summary>
     public static void CloseAll()
     {

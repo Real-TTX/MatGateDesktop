@@ -254,6 +254,87 @@ public sealed partial class UiTests
     }
 
     [AvaloniaFact]
+    public void Without_the_tray_closing_the_main_window_asks_once_before_it_ends_connected_sessions()
+    {
+        using var data = new TestData();
+        SampleData.Create();
+        SampleData.CreateDesk();
+        SignInSampleDesk();
+        using var screenServer = FakeDeskScreen.Install();
+        // "Anwendung ins Tray minimieren" off (the default), "Vor dem Schließen fragen" on (the default)
+        SettingsService.Update(settings => settings with { OpenSessionIn = OpenSessionIn.Tab, ConfirmCloseSession = true });
+        Assert.False(SettingsService.Get().MinimizeToTray);
+        // not HiddenOnExit: this test counts the ends App would do and keeps its window
+        var window = new MainWindow { Width = 1280, Height = 820 };
+        window.ShowFromTray();
+        Settle(window);
+        var exits = 0;
+        window.ExitRequested += (_, _) => exits++;
+        try
+        {
+            // No session: the X ends MatGate at once, without a question.
+            window.Close();
+            Settle(window);
+            Assert.Equal(1, exits);
+            Assert.Null(ConfirmDialog.Current);
+
+            // A connected session.
+            var view = SessionHub.Open(LibraryService.FindConnection(SampleData.KasseHamburgId)!);
+            Settle(window);
+            var far = PumpTask(screenServer.Far, window);
+            var session = PumpTask(FakeDeskScreen.Receive(far), window).Data["session"]!.GetValue<string>();
+            PumpTask(FakeDeskScreen.Send(far, DeskOps.Auth, new() { ["session"] = session, ["passwordRequired"] = false }), window);
+            PumpTask(FakeDeskScreen.Send(far, DeskOps.Accepted, new() { ["session"] = session }), window);
+            PumpTask(FakeDeskScreen.Send(far, "screen.ready", new() { ["width"] = 640, ["height"] = 360 }), window);
+            WaitUntil(() => view.IsConnected, window);
+
+            // The X asks once – the question of "Trennen"; a second close meanwhile asks no second time; "Abbrechen" leaves everything open.
+            window.Close();
+            WaitUntil(() => ConfirmDialog.Current is not null, window);
+            var question = ConfirmDialog.Current!;
+            Assert.Equal("Sitzung trennen?", question.Title);
+            window.CloseToTrayOrExit();
+            Settle(window);
+            Assert.Same(question, ConfirmDialog.Current);
+            question.Answer(false);
+            Settle(window);
+            Assert.Null(ConfirmDialog.Current);
+            Assert.Equal(1, exits);
+            Assert.True(window.IsVisible);
+            Assert.True(view.IsConnected);
+            Assert.Contains(view, SessionHub.OpenSessions);
+
+            // Asked again, "Trennen": MatGate ends (App closes the sessions).
+            window.Close();
+            WaitUntil(() => ConfirmDialog.Current is not null, window);
+            ConfirmDialog.Current!.Answer(true);
+            WaitUntil(() => exits == 2, window);
+
+            // "Vor dem Schließen fragen" off: the X ends MatGate at once.
+            SettingsService.Update(settings => settings with { ConfirmCloseSession = false });
+            window.Close();
+            Settle(window);
+            Assert.Equal(3, exits);
+            Assert.Null(ConfirmDialog.Current);
+
+            // With the tray the X only hides, without a question; the session stays.
+            SettingsService.Update(settings => settings with { ConfirmCloseSession = true, MinimizeToTray = true });
+            window.Close();
+            Settle(window);
+            Assert.False(window.IsVisible);
+            Assert.Null(ConfirmDialog.Current);
+            Assert.Equal(3, exits);
+            Assert.True(view.IsConnected);
+        }
+        finally
+        {
+            ConfirmDialog.Current?.Answer(false);
+            SessionHub.CloseAll();
+            window.Hide();
+        }
+    }
+
+    [AvaloniaFact]
     public void A_refusal_at_the_other_computer_says_so_and_a_cancelled_password_ends_quietly()
     {
         using var data = new TestData();

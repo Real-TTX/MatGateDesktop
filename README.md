@@ -49,7 +49,7 @@ verbunden wird über Matgate.
 Das Setup fragt nach dem Autostart bei der Anmeldung und nach „Anwendung ins Tray minimieren“, beides ist zunächst aus (Einstellungen › Allgemein ändert beides):
 
 - **„Anwendung ins Tray minimieren“ an:** Das Hauptfenster zu schließen versteckt es nur, offene Sitzungen bleiben. MatGate läuft im Infobereich beziehungsweise in der Menüleiste weiter (auf dem Mac ohne Symbol im Dock, solange kein Fenster offen ist), mit Favoriten und zuletzt verwendeten Verbindungen. Der Autostart startet es unsichtbar dort. Ganz beenden geht über „Beenden“ im Symbol.
-- **Aus (Standard):** Kein Symbol im Infobereich. Das Hauptfenster zu schließen beendet MatGate mit allen Sitzungen, und jeder Start, auch der Autostart, öffnet das Fenster.
+- **Aus (Standard):** Kein Symbol im Infobereich. Das Hauptfenster zu schließen beendet MatGate mit allen Sitzungen (sind Sitzungen verbunden und ist „Vor dem Schließen fragen“ an, fragt es vorher einmal; „Abbrechen“ lässt alles offen), und jeder Start, auch der Autostart, öffnet das Fenster.
 
 Kanäle: `main` → Release (`0.1.<build>-<datum>`), `dev` → Nightly (`nightly-<build>-<datum>`); installierte Versionen aktualisieren sich selbst.
 
