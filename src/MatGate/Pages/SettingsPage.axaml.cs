@@ -51,6 +51,8 @@ public partial class SettingsPage : UserControl
         TrayRow.Description = TrayBehavior.Description;
         TraySwitch.IsCheckedChanged += (_, _) => Apply(() => SettingsService.Update(settings => settings with { MinimizeToTray = TraySwitch.IsChecked == true }));
         ThemeChoice.SelectionChanged += (_, _) => Apply(() => SettingsService.Update(settings => settings with { Theme = (ThemeChoice)Math.Max(0, ThemeChoice.SelectedIndex) }));
+        LanguageRow.LanguageChanged += (_, language) => Apply(() => SettingsService.Update(settings => settings with { Language = language }));
+        LanguageRow.RestartRequested += (_, _) => App.Instance.Restart();
         OpenInChoice.SelectionChanged += (_, _) => Apply(() => SettingsService.Update(settings => settings with { OpenSessionIn = (OpenSessionIn)Math.Max(0, OpenInChoice.SelectedIndex) }));
         ConfirmCloseSwitch.IsCheckedChanged += (_, _) => Apply(() => SettingsService.Update(settings => settings with { ConfirmCloseSession = ConfirmCloseSwitch.IsChecked == true }));
         MonitorsChoice.SelectionChanged += (_, _) => Apply(() => SettingsService.Update(settings => settings with { Monitors = MonitorsChoice.SelectedIndex == 1 ? "all" : "one" }));
@@ -122,6 +124,7 @@ public partial class SettingsPage : UserControl
             TraySwitch.IsChecked = settings.MinimizeToTray;
             TraySwitch.IsEnabled = !locked;
             ThemeChoice.SelectedIndex = (int)settings.Theme;
+            LanguageRow.Show(settings.Language);
             OpenInChoice.SelectedIndex = (int)settings.OpenSessionIn;
             ConfirmCloseSwitch.IsChecked = settings.ConfirmCloseSession;
             MonitorsChoice.SelectedIndex = settings.Monitors == "all" ? 1 : 0;
@@ -136,7 +139,7 @@ public partial class SettingsPage : UserControl
             AutoInstallSwitch.IsChecked = settings.InstallUpdatesAutomatically;
             foreach (var control in new Control[]
                      {
-                         ThemeChoice, OpenInChoice, ConfirmCloseSwitch, MonitorsChoice, StatusSwitch, FullBarChoice, SshSystemSwitch, SshTerminalBox, ResetButton,
+                         ThemeChoice, LanguageRow, OpenInChoice, ConfirmCloseSwitch, MonitorsChoice, StatusSwitch, FullBarChoice, SshSystemSwitch, SshTerminalBox, ResetButton,
                          SyncLibrarySwitch, SyncCredentialsSwitch,
                      })
             {

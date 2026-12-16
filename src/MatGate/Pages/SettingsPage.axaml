@@ -24,6 +24,7 @@
                   <ComboBoxItem Content="Dunkel" />
                 </ComboBox>
               </mat:MatSettingRow>
+              <mat:MatLanguageRow x:Name="LanguageRow" />
               <mat:MatSettingRow Title="Bei der Anmeldung starten" Description="Mit „Anwendung ins Tray minimieren“ startet MatGate unsichtbar im Infobereich / in der Menüleiste (die letzten Verbindungen dort mit einem Klick erreichbar), sonst mit seinem Fenster.">
                 <ToggleSwitch x:Name="AutostartSwitch" OnContent="" OffContent="" AutomationProperties.Name="Bei der Anmeldung starten" />
               </mat:MatSettingRow>
