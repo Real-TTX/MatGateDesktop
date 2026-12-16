@@ -75,7 +75,7 @@ public sealed partial class SessionView : UserControl, IScreenHost, ISshHost
         // The message of the session in the middle of the picture, and when it ended "Neu verbinden" right below it (as in Matgate).
         _reconnect.HorizontalAlignment = HorizontalAlignment.Center;
         _overlayCard.Use(Border.BackgroundProperty, "Mat.Surface").Use(Border.BorderBrushProperty, "Mat.Border");
-        _overlayCard.Child = new StackPanel { Spacing = 16, Children = { _overlay, _controlInstead, _reconnect } };
+        _overlayCard.Child = new StackPanel { Spacing = 16, Children = { _overlay, _controlInstead, _localNetworkSettings, _reconnect } };
         _secureAttention.Click += (_, _) =>
         {
             _backend?.SecureAttention();
@@ -340,9 +340,19 @@ public sealed partial class SessionView : UserControl, IScreenHost, ISshHost
         _run = new CancellationTokenSource();
         var token = _run.Token;
         _reconnect.IsVisible = false;
+        _localNetworkSettings.IsVisible = false;
         ResetDesk(true);
         ShowState("Verbinde …", "refresh", Tone.Accent, $"Verbinde mit {Protocols.Address(_connection)} …");
-        _ = Task.Run(() => _panel is not null ? RunPanelAsync(token) : _terminal is null ? RunAsync(token) : RunSshAsync(token), token);
+        _ = Task.Run(async () =>
+        {
+            // macOS: first through its "Lokales Netzwerk" (SessionView.LocalNetwork) - without it every direct connection there fails at once.
+            if (!await WaitForLocalNetworkAsync(token))
+            {
+                return;
+            }
+
+            await (_panel is not null ? RunPanelAsync(token) : _terminal is null ? RunAsync(token) : RunSshAsync(token));
+        }, token);
     }
 
     private async Task RunAsync(CancellationToken token)
@@ -535,6 +545,7 @@ public sealed partial class SessionView : UserControl, IScreenHost, ISshHost
         ReleaseAll();
         _run?.Cancel();
         _isConnected = false;
+        _localNetworkSettings.IsVisible = false;
         if (message is not null)
         {
             Ended(message);
