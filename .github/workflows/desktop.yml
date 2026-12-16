@@ -153,7 +153,9 @@ jobs:
 
   macos:
     needs: version
-    runs-on: macos-latest
+    # The Mac mini (self-hosted runner, /Volumes/Data/actions-runner there) for pushes and manual runs; pull requests stay on
+    # GitHub's macOS, so code from a fork never runs on the Mac mini.
+    runs-on: ${{ github.event_name == 'pull_request' && 'macos-latest' || fromJSON('["self-hosted","macOS","ARM64","mac-mini"]') }}
     steps:
       - uses: actions/checkout@v4
         with:
