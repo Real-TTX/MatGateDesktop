@@ -131,12 +131,12 @@ public sealed partial class MatgateScreen
     {
         if (!connection.Protocol.IsDesk())
         {
-            throw new BusinessException("Das ist keine Desk-Verbindung.");
+            throw new BusinessException(T("Das ist keine Desk-Verbindung.", "That is not a desk connection."));
         }
 
         if (DeskApi.ParseId(connection.Host) is not { } deskId)
         {
-            throw new BusinessException("Die Desk-ID hat neun Ziffern (zum Beispiel 123 456 789).", nameof(RemoteConnection.Host));
+            throw new BusinessException(T("Die Desk-ID hat neun Ziffern (zum Beispiel 123 456 789).", "The Desk ID has nine digits (for example 123 456 789)."), nameof(RemoteConnection.Host));
         }
 
         var (account, token) = DeskServers.RequireSignedIn(connection.DeskAccountId, connection.DeskServerUrl);
@@ -159,24 +159,24 @@ public sealed partial class MatgateScreen
     /// <summary>What a reason of <see cref="DeskDeniedReasons"/> means for the user.</summary>
     public static string DeniedText(string reason) => reason switch
     {
-        DeskDeniedReasons.Password => "Das Kennwort war falsch. Nach drei Fehlversuchen sperrt der andere PC für 30 Sekunden.",
-        DeskDeniedReasons.Declined => "Der Zugriff wurde am anderen PC abgelehnt.",
-        DeskDeniedReasons.Busy => "Dieser PC wird gerade von jemand anderem gesteuert.",
-        DeskDeniedReasons.Gone => "Der andere PC ist nicht mehr mit dem Server verbunden.",
-        DeskDeniedReasons.Timeout => "Am anderen PC hat niemand geantwortet.",
-        DeskDeniedReasons.ViewUnsupported => "Der andere PC kann „Nur ansehen“ nicht (ein älteres Programm). Du kannst ihn stattdessen steuern.",
-        _ => "Der Zugriff wurde abgelehnt.",
+        DeskDeniedReasons.Password => T("Das Kennwort war falsch. Nach drei Fehlversuchen sperrt der andere PC für 30 Sekunden.", "The password was wrong. After three failed tries the other PC locks for 30 seconds."),
+        DeskDeniedReasons.Declined => T("Der Zugriff wurde am anderen PC abgelehnt.", "The access was declined at the other PC."),
+        DeskDeniedReasons.Busy => T("Dieser PC wird gerade von jemand anderem gesteuert.", "This PC is being controlled by someone else right now."),
+        DeskDeniedReasons.Gone => T("Der andere PC ist nicht mehr mit dem Server verbunden.", "The other PC is no longer connected to the server."),
+        DeskDeniedReasons.Timeout => T("Am anderen PC hat niemand geantwortet.", "Nobody answered at the other PC."),
+        DeskDeniedReasons.ViewUnsupported => T("Der andere PC kann „Nur ansehen“ nicht (ein älteres Programm). Du kannst ihn stattdessen steuern.", "The other PC cannot do “View only” (an older program). You can control it instead."),
+        _ => T("Der Zugriff wurde abgelehnt.", "The access was declined."),
     };
 
     /// <summary>What a reason of <see cref="DeskModeReasons"/> means for the viewer, in words (null: nothing to say, the session just began in that mode).</summary>
     public static string? ModeText(string reason) => reason switch
     {
-        DeskModeReasons.Granted => "Steuerung erlaubt – du steuerst den PC jetzt.",
-        DeskModeReasons.Revoked => "Die Person am anderen PC hat die Steuerung zurückgenommen – du siehst nur noch zu.",
-        DeskModeReasons.Declined => "Die Person am anderen PC hat die Steuerung abgelehnt – du siehst weiter nur zu.",
-        DeskModeReasons.Timeout => "Am anderen PC hat niemand auf die Anfrage zur Steuerung geantwortet – du siehst weiter nur zu.",
-        DeskModeReasons.Unsupported => "Dieser PC kann nicht nach der Steuerung gefragt werden (ein älteres Programm) – du siehst weiter nur zu.",
-        DeskModeReasons.NotAllowed => "Du darfst diesen PC nur ansehen.",
+        DeskModeReasons.Granted => T("Steuerung erlaubt – du steuerst den PC jetzt.", "Control allowed – you are controlling the PC now."),
+        DeskModeReasons.Revoked => T("Die Person am anderen PC hat die Steuerung zurückgenommen – du siehst nur noch zu.", "The person at the other PC took control back – you are only watching now."),
+        DeskModeReasons.Declined => T("Die Person am anderen PC hat die Steuerung abgelehnt – du siehst weiter nur zu.", "The person at the other PC declined control – you are still only watching."),
+        DeskModeReasons.Timeout => T("Am anderen PC hat niemand auf die Anfrage zur Steuerung geantwortet – du siehst weiter nur zu.", "Nobody at the other PC answered the request for control – you are still only watching."),
+        DeskModeReasons.Unsupported => T("Dieser PC kann nicht nach der Steuerung gefragt werden (ein älteres Programm) – du siehst weiter nur zu.", "This PC cannot be asked for control (an older program) – you are still only watching."),
+        DeskModeReasons.NotAllowed => T("Du darfst diesen PC nur ansehen.", "You may only view this PC."),
         _ => null,
     };
 
@@ -202,13 +202,13 @@ public sealed partial class MatgateScreen
             var server = desk.Account.Name;
             throw new BusinessException(refused.Status switch
             {
-                HttpStatusCode.Unauthorized => $"Dieser Computer ist bei „{server}“ nicht mehr angemeldet – bitte neu anmelden (Desk › Anmelden).",
-                HttpStatusCode.Forbidden => $"Du darfst den PC {id} auf „{server}“ nicht steuern.",
-                HttpStatusCode.NotFound => $"Die ID {id} gibt es auf „{server}“ nicht (mehr). Ist der andere PC noch mit dem Server verbunden?",
-                HttpStatusCode.BadGateway => $"„{server}“ erreicht den PC {id} gerade nicht.",
-                HttpStatusCode.TooManyRequests => $"„{server}“ nimmt gerade keine weitere Verbindung an – bitte gleich noch einmal.",
-                0 => $"„{server}“ ist unter {desk.Account.ServerUrl} nicht erreichbar.",
-                _ => $"„{server}“ hat die Verbindung abgelehnt ({(int)refused.Status}).",
+                HttpStatusCode.Unauthorized => F("Dieser Computer ist bei „{0}“ nicht mehr angemeldet – bitte neu anmelden (Desk › Anmelden).", "This computer is no longer signed in at “{0}” – please sign in again (Desk › Sign in).", server),
+                HttpStatusCode.Forbidden => F("Du darfst den PC {0} auf „{1}“ nicht steuern.", "You may not control the PC {0} on “{1}”.", id, server),
+                HttpStatusCode.NotFound => F("Die ID {0} gibt es auf „{1}“ nicht (mehr). Ist der andere PC noch mit dem Server verbunden?", "The ID {0} does not exist on “{1}” (any more). Is the other PC still connected to the server?", id, server),
+                HttpStatusCode.BadGateway => F("„{0}“ erreicht den PC {1} gerade nicht.", "“{0}” cannot reach the PC {1} right now.", server, id),
+                HttpStatusCode.TooManyRequests => F("„{0}“ nimmt gerade keine weitere Verbindung an – bitte gleich noch einmal.", "“{0}” is not taking another connection right now – please try again in a moment.", server),
+                0 => F("„{0}“ ist unter {1} nicht erreichbar.", "“{0}” is not reachable at {1}.", server, desk.Account.ServerUrl),
+                _ => F("„{0}“ hat die Verbindung abgelehnt ({1}).", "“{0}” refused the connection ({1}).", server, (int)refused.Status),
             });
         }
     }
@@ -233,7 +233,7 @@ public sealed partial class MatgateScreen
         _modeAware = account.CanViewOnly;
         if (!_modeAware && desk.WantedMode == DeskModes.View)
         {
-            throw new BusinessException($"„{account.Name}“ kennt „Nur ansehen“ nicht (es braucht einen MatGate-Server ab 0.71 oder ein MatDesk mit der Funktion). Bitte den Server aktualisieren oder die Verbindung auf „Steuern“ stellen.");
+            throw new BusinessException(F("„{0}“ kennt „Nur ansehen“ nicht (es braucht einen MatGate-Server ab 0.71 oder ein MatDesk mit der Funktion). Bitte den Server aktualisieren oder die Verbindung auf „Steuern“ stellen.", "“{0}” does not know “View only” (it needs a MatGate server 0.71 or later, or a MatDesk with the feature). Please update the server or set the connection to “Control”.", account.Name));
         }
     }
 
@@ -244,18 +244,18 @@ public sealed partial class MatgateScreen
         await SendAsync(DeskOps.Hello, ToData(new DeskHello(_desk!.Session, Mode: _modeAware ? _desk.WantedMode : null)));
     }
 
-    // What the server says when the other computer goes away or cannot share (its English words, Matgate's DeskRelay), in German; anything else stays as it is.
+    // What the server says when the other computer goes away or cannot share (its English words, Matgate's DeskRelay), in the language in force; anything else stays as it is.
     internal static string DeskErrorText(string message) => message switch
     {
         "The connection to the host was lost." => DeniedText(DeskDeniedReasons.Gone),
-        "This host does not share its screen." => "Der andere PC gibt seinen Bildschirm nicht frei.",
-        "Cancelled." => "Die Verbindung wurde abgebrochen.",
+        "This host does not share its screen." => T("Der andere PC gibt seinen Bildschirm nicht frei.", "The other PC does not share its screen."),
+        "Cancelled." => T("Die Verbindung wurde abgebrochen.", "The connection was canceled."),
         _ => message,
     };
 
-    private string DeskEndedText() => $"„{_desk!.Account.Name}“ hat die Sitzung beendet.";
+    private string DeskEndedText() => F("„{0}“ hat die Sitzung beendet.", "“{0}” ended the session.", _desk!.Account.Name);
 
-    private string DeskLostText() => $"Die Verbindung zu „{_desk!.Account.Name}“ ist abgerissen.";
+    private string DeskLostText() => F("Die Verbindung zu „{0}“ ist abgerissen.", "The connection to “{0}” was lost.", _desk!.Account.Name);
 
     // The other computer says whether it wants the password, and later that the person there said yes. After a wrong password it asks again
     // (AttemptsLeft); it never says anything about the question to the person - that answer is desk.accepted or desk.denied.

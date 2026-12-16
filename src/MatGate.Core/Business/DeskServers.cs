@@ -6,7 +6,7 @@ using MatGate.Core.Models;
 
 namespace MatGate.Core.Business;
 
-/// <summary>What a server answered at <c>/app/api/desk/info</c>: a desk server (with its info) or not (with the reason in German).</summary>
+/// <summary>What a server answered at <c>/app/api/desk/info</c>: a desk server (with its info) or not (with the reason in words).</summary>
 public sealed record DeskServerCheck(DeskInfo? Info, string Message)
 {
     public bool IsDeskServer => Info is not null;
@@ -23,7 +23,7 @@ public static class DeskServers
 {
     public const string ClientId = "thixdesk"; // the id the servers know this app by (MatPhoto, MatPaper, MatDo, MatBill, MatGate/MatDesk register it): it stays
 
-    private const string NotDesk = "antwortet kein Desk-Server (MatGate-Server ab 0.66 oder MatDesk).";
+    private static string NotDesk(string url) => F("Unter {0} antwortet kein Desk-Server (MatGate-Server ab 0.66 oder MatDesk).", "No desk server answers at {0} (MatGate server 0.66 or later, or MatDesk).", url);
 
     internal static Func<HttpMessageHandler>? HandlerForTests { get; set; }
 
@@ -57,7 +57,7 @@ public static class DeskServers
         var url = NormalizeServerUrl(account.ServerUrl);
         if (Accounts().Any(item => item.Id != account.Id && string.Equals(item.ServerUrl, url, StringComparison.OrdinalIgnoreCase)))
         {
-            throw new BusinessException("Dieser Desk-Server ist schon eingerichtet.", nameof(DeskAccount.ServerUrl));
+            throw new BusinessException(T("Dieser Desk-Server ist schon eingerichtet.", "This desk server is already set up."), nameof(DeskAccount.ServerUrl));
         }
 
         var check = await CheckAsync(url, cancellationToken);
@@ -69,7 +69,7 @@ public static class DeskServers
         var name = account.Name.Trim();
         if (name.Length > 80)
         {
-            throw new BusinessException("Der Name ist zu lang (höchstens 80 Zeichen).", nameof(DeskAccount.Name));
+            throw new BusinessException(T("Der Name ist zu lang (höchstens 80 Zeichen).", "The name is too long (at most 80 characters)."), nameof(DeskAccount.Name));
         }
 
         var saved = account with
@@ -113,31 +113,31 @@ public static class DeskServers
             using var response = await http.GetAsync(url + DeskApi.InfoPath, timeout.Token);
             if (!response.IsSuccessStatusCode)
             {
-                return new DeskServerCheck(null, $"Unter {url} {NotDesk}");
+                return new DeskServerCheck(null, NotDesk(url));
             }
 
             var info = await response.Content.ReadFromJsonAsync<DeskInfo>(DeskApi.Json, timeout.Token);
             if (info is null || string.IsNullOrWhiteSpace(info.Kind))
             {
-                return new DeskServerCheck(null, $"Unter {url} {NotDesk}");
+                return new DeskServerCheck(null, NotDesk(url));
             }
 
             if (info.Api < DeskApi.Version)
             {
-                return new DeskServerCheck(null, $"Dieser Server spricht die Desk-API {info.Api}; diese App braucht mindestens Version {DeskApi.Version}. Bitte den Server aktualisieren.");
+                return new DeskServerCheck(null, F("Dieser Server spricht die Desk-API {0}; diese App braucht mindestens Version {1}. Bitte den Server aktualisieren.", "This server speaks the Desk API {0}; this app needs at least version {1}. Please update the server.", info.Api, DeskApi.Version));
             }
 
-            return new DeskServerCheck(info, $"{DisplayKind(info.Kind)} {info.Version} ist erreichbar.");
+            return new DeskServerCheck(info, F("{0} {1} ist erreichbar.", "{0} {1} is reachable.", DisplayKind(info.Kind), info.Version));
         }
         catch (Exception exception) when (exception is System.Text.Json.JsonException or NotSupportedException)
         {
             // Something answers, but it is no desk server (a web page, say).
-            return new DeskServerCheck(null, $"Unter {url} {NotDesk}");
+            return new DeskServerCheck(null, NotDesk(url));
         }
         catch (Exception exception) when (exception is HttpRequestException or TaskCanceledException)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            return new DeskServerCheck(null, $"Der Server ist unter {url} nicht erreichbar.");
+            return new DeskServerCheck(null, F("Der Server ist unter {0} nicht erreichbar.", "The server is not reachable at {0}.", url));
         }
     }
 
@@ -159,9 +159,9 @@ public static class DeskServers
     /// <summary>"Matgate" or "MatDesk" for the kind a server reports.</summary>
     public static string DisplayKind(string kind) => kind switch
     {
-        DeskApi.KindMatgate => "MatGate-Server",
+        DeskApi.KindMatgate => T("MatGate-Server", "MatGate server"),
         DeskApi.KindMatDesk => "MatDesk",
-        _ => kind.Length > 0 ? kind : "Desk-Server",
+        _ => kind.Length > 0 ? kind : T("Desk-Server", "Desk server"),
     };
 
     /// <summary>The address that opens the account's server in the browser.</summary>
@@ -176,7 +176,7 @@ public static class DeskServers
         var value = (text ?? "").Trim();
         if (value.Length == 0)
         {
-            throw new BusinessException("Bitte die Adresse des Servers eingeben.", nameof(DeskAccount.ServerUrl));
+            throw new BusinessException(T("Bitte die Adresse des Servers eingeben.", "Please enter the address of the server."), nameof(DeskAccount.ServerUrl));
         }
 
         if (!value.Contains("://", StringComparison.Ordinal))
@@ -186,12 +186,12 @@ public static class DeskServers
 
         if (!Uri.TryCreate(value, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https") || uri.Host.Length == 0)
         {
-            throw new BusinessException("Das ist keine Adresse (zum Beispiel https://desk.example.com).", nameof(DeskAccount.ServerUrl));
+            throw new BusinessException(T("Das ist keine Adresse (zum Beispiel https://desk.example.com).", "That is not an address (for example https://desk.example.com)."), nameof(DeskAccount.ServerUrl));
         }
 
         if (uri.Scheme == Uri.UriSchemeHttp && !(uri.IsLoopback || uri.Host.EndsWith(".localhost", StringComparison.OrdinalIgnoreCase)))
         {
-            throw new BusinessException("Unverschlüsselte Adressen (http) gehen nur für diesen Computer – bitte https verwenden.", nameof(DeskAccount.ServerUrl));
+            throw new BusinessException(T("Unverschlüsselte Adressen (http) gehen nur für diesen Computer – bitte https verwenden.", "Unencrypted addresses (http) only work for this computer – please use https."), nameof(DeskAccount.ServerUrl));
         }
 
         return uri.GetLeftPart(UriPartial.Path).TrimEnd('/');
@@ -204,7 +204,7 @@ public static class DeskServers
     {
         AccessPolicy.EnsureMatgateAllowed();
         var account = Require(id);
-        var token = await AppSignIn.RunAsync(account.ServerUrl, ClientId, AppInfo.DisplayName, $"„{account.Name}“", () => CreateHttp(), openBrowser, cancellationToken);
+        var token = await AppSignIn.RunAsync(account.ServerUrl, ClientId, AppInfo.DisplayName, F("„{0}“", "“{0}”", account.Name), () => CreateHttp(), openBrowser, cancellationToken);
         var protectedToken = TokenStore.Save(id.ToString("D"), token.Token, SecretKind.Desk);
         SettingsService.UpdateDeskAccounts(list => [.. list.Select(item => item.Id == id
             ? item with
@@ -261,9 +261,9 @@ public static class DeskServers
         AccessPolicy.EnsureMatgateAllowed();
         var account = Resolve(id, serverUrl)
             ?? throw new BusinessException(string.IsNullOrWhiteSpace(serverUrl)
-                ? "Das Desk-Konto dieser Verbindung ist auf diesem Computer nicht eingerichtet (Desk › Desk-Server hinzufügen)."
-                : $"Der Desk-Server {serverUrl} ist auf diesem Computer nicht eingerichtet (Desk › Desk-Server hinzufügen).");
-        var token = ReadToken(account) ?? throw new BusinessException($"Dieser Computer ist bei „{account.Name}“ nicht angemeldet (Desk › Anmelden).");
+                ? T("Das Desk-Konto dieser Verbindung ist auf diesem Computer nicht eingerichtet (Desk › Desk-Server hinzufügen).", "The desk account of this connection is not set up on this computer (Desk › Add desk server).")
+                : F("Der Desk-Server {0} ist auf diesem Computer nicht eingerichtet (Desk › Desk-Server hinzufügen).", "The desk server {0} is not set up on this computer (Desk › Add desk server).", serverUrl));
+        var token = ReadToken(account) ?? throw new BusinessException(F("Dieser Computer ist bei „{0}“ nicht angemeldet (Desk › Anmelden).", "This computer is not signed in at “{0}” (Desk › Sign in).", account.Name));
         return (account, token);
     }
 
@@ -280,7 +280,7 @@ public static class DeskServers
         return http;
     }
 
-    internal static DeskAccount Require(Guid id) => Find(id) ?? throw new BusinessException("Diesen Desk-Server gibt es nicht mehr.");
+    internal static DeskAccount Require(Guid id) => Find(id) ?? throw new BusinessException(T("Diesen Desk-Server gibt es nicht mehr.", "This desk server no longer exists."));
 
     private static void ForgetSignIn(Guid id) => TokenStore.Delete(id.ToString("D"), SecretKind.Desk);
 }

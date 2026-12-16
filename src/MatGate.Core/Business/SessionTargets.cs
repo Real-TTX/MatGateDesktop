@@ -33,12 +33,12 @@ public static class SessionTargets
     {
         if (!connection.Protocol.IsScreen())
         {
-            throw new BusinessException("Nur Remote Desktop und VNC zeigen einen Bildschirm.");
+            throw new BusinessException(T("Nur Remote Desktop und VNC zeigen einen Bildschirm.", "Only Remote Desktop and VNC show a screen."));
         }
 
         if (connection.Via == ConnectVia.Matgate && through is null)
         {
-            throw new BusinessException("Diese Verbindung geht über einen MatGate-Server: erst die Durchleitung öffnen.");
+            throw new BusinessException(T("Diese Verbindung geht über einen MatGate-Server: erst die Durchleitung öffnen.", "This connection goes via a MatGate server: open the relay first."));
         }
 
         return new ScreenTarget
@@ -75,7 +75,7 @@ public static class SessionTargets
     {
         if (connection.Protocol.IsDesk())
         {
-            return MatgateScreen.ForDesk(connection, fitWidth, fitHeight, host, desk ?? throw new BusinessException("Eine Desk-Sitzung braucht jemanden, der das Kennwort des anderen PCs erfragt."));
+            return MatgateScreen.ForDesk(connection, fitWidth, fitHeight, host, desk ?? throw new BusinessException(T("Eine Desk-Sitzung braucht jemanden, der das Kennwort des anderen PCs erfragt.", "A desk session needs someone to ask for the password of the other PC.")));
         }
 
         if (connection.Via == ConnectVia.Matgate && connection.SessionOnMatgate)
@@ -99,11 +99,11 @@ public static class SessionTargets
             ConnectionProtocol.Ftp => Matgate.Files.FileProtocol.Ftp,
             ConnectionProtocol.Smb => Matgate.Files.FileProtocol.Smb,
             ConnectionProtocol.WebDav => Matgate.Files.FileProtocol.WebDav,
-            _ => throw new BusinessException("Diese Verbindung ist keine Dateiverbindung."),
+            _ => throw new BusinessException(T("Diese Verbindung ist keine Dateiverbindung.", "This connection is not a file connection.")),
         };
         if (connection.Via == ConnectVia.Matgate && protocol == Matgate.Files.FileProtocol.Ftp)
         {
-            throw new BusinessException("FTP geht nicht über einen MatGate-Server (es öffnet weitere Verbindungen für seine Daten) – bitte direkt verbinden oder SFTP nehmen.");
+            throw new BusinessException(T("FTP geht nicht über einen MatGate-Server (es öffnet weitere Verbindungen für seine Daten) – bitte direkt verbinden oder SFTP nehmen.", "FTP does not work via a MatGate server (it opens more connections for its data) – please connect directly or use SFTP."));
         }
 
         var key = SshKeys.Text(connection);
@@ -133,7 +133,7 @@ public static class SessionTargets
             ConnectionProtocol.MsSql => Matgate.Services.Database.DatabaseEngine.MsSql,
             ConnectionProtocol.MySql => Matgate.Services.Database.DatabaseEngine.MySql,
             ConnectionProtocol.Postgres => Matgate.Services.Database.DatabaseEngine.Postgres,
-            _ => throw new BusinessException("Diese Verbindung ist keine Datenbank."),
+            _ => throw new BusinessException(T("Diese Verbindung ist keine Datenbank.", "This connection is not a database.")),
         };
         var through = connection.Via == ConnectVia.Matgate ? await MatgateRelay.OpenAsync(connection, cancellationToken) : null;
         return new Matgate.Services.Database.DatabaseTarget

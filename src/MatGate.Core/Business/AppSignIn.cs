@@ -44,26 +44,26 @@ internal static class AppSignIn
         IReadOnlyDictionary<string, string> answer;
         try
         {
-            answer = await callback.WaitAsync(appName, $"Fertig – du kannst dieses Fenster schließen und zu {appName} zurückkehren.", waiting.Token);
+            answer = await callback.WaitAsync(appName, F("Fertig – du kannst dieses Fenster schließen und zu {0} zurückkehren.", "Done – you can close this window and go back to {0}.", appName), waiting.Token);
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
-            throw new BusinessException("Die Anmeldung im Browser wurde nicht abgeschlossen (nach fünf Minuten abgebrochen).");
+            throw new BusinessException(T("Die Anmeldung im Browser wurde nicht abgeschlossen (nach fünf Minuten abgebrochen).", "The sign-in in the browser was not completed (canceled after five minutes)."));
         }
 
         if (!answer.TryGetValue("state", out var returned) || returned != state)
         {
-            throw new BusinessException("Die Antwort aus dem Browser passt nicht zu dieser Anmeldung.");
+            throw new BusinessException(T("Die Antwort aus dem Browser passt nicht zu dieser Anmeldung.", "The answer from the browser does not match this sign-in."));
         }
 
         if (answer.TryGetValue("error", out var error))
         {
-            throw new BusinessException(error == "access_denied" ? $"Die Anmeldung wurde bei {subject} abgebrochen." : $"{subject} hat die Anmeldung abgelehnt ({error}).");
+            throw new BusinessException(error == "access_denied" ? F("Die Anmeldung wurde bei {0} abgebrochen.", "The sign-in was canceled at {0}.", subject) : F("{0} hat die Anmeldung abgelehnt ({1}).", "{0} declined the sign-in ({1}).", subject, error));
         }
 
         if (!answer.TryGetValue("code", out var code) || code.Length == 0)
         {
-            throw new BusinessException($"{subject} hat keinen Anmeldecode geschickt.");
+            throw new BusinessException(F("{0} hat keinen Anmeldecode geschickt.", "{0} sent no sign-in code.", subject));
         }
 
         TokenAnswer token;
@@ -75,20 +75,20 @@ internal static class AppSignIn
             if (!response.IsSuccessStatusCode)
             {
                 throw new BusinessException(response.StatusCode == HttpStatusCode.TooManyRequests
-                    ? "Zu viele Anmeldungen in kurzer Zeit – bitte in ein paar Minuten noch einmal."
-                    : $"{subject} hat den Anmeldecode nicht angenommen. Bitte noch einmal anmelden.");
+                    ? T("Zu viele Anmeldungen in kurzer Zeit – bitte in ein paar Minuten noch einmal.", "Too many sign-ins in a short time – please try again in a few minutes.")
+                    : F("{0} hat den Anmeldecode nicht angenommen. Bitte noch einmal anmelden.", "{0} did not accept the sign-in code. Please sign in again.", subject));
             }
 
-            token = await response.Content.ReadFromJsonAsync<TokenAnswer>(cancellationToken) ?? throw new BusinessException($"{subject} hat nicht geantwortet.");
+            token = await response.Content.ReadFromJsonAsync<TokenAnswer>(cancellationToken) ?? throw new BusinessException(F("{0} hat nicht geantwortet.", "{0} did not answer.", subject));
         }
         catch (Exception exception) when (exception is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException)
         {
-            throw new BusinessException($"{subject} ist unter {serverUrl} nicht erreichbar.");
+            throw new BusinessException(F("{0} ist unter {1} nicht erreichbar.", "{0} is not reachable at {1}.", subject, serverUrl));
         }
 
         if (string.IsNullOrEmpty(token.Token) || token.User is null)
         {
-            throw new BusinessException($"{subject} hat keinen Geräteschlüssel geschickt.");
+            throw new BusinessException(F("{0} hat keinen Geräteschlüssel geschickt.", "{0} sent no device key.", subject));
         }
 
         return new AppSignInResult(token.Token, token.DeviceId, token.User.UserName ?? "", token.User.DisplayName ?? "");

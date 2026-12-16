@@ -23,12 +23,12 @@ namespace MatGate.Sessions;
 /// </summary>
 public sealed partial class SessionView
 {
-    private static readonly (string Name, string Title, string Hint)[] Qualities =
+    private static (string Name, string Title, string Hint)[] Qualities =>
     [
-        ("auto", "Flüssig", "60 Bilder/s"),
-        ("medium", "Mittel", "30 Bilder/s"),
-        ("low", "Wenig Daten", "20 Bilder/s"),
-        ("fast", "Schnellste Reaktion", "weniger Farben"),
+        ("auto", T("Flüssig", "Smooth"), T("60 Bilder/s", "60 fps")),
+        ("medium", T("Mittel", "Medium"), T("30 Bilder/s", "30 fps")),
+        ("low", T("Wenig Daten", "Low data"), T("20 Bilder/s", "20 fps")),
+        ("fast", T("Schnellste Reaktion", "Fastest response"), T("weniger Farben", "fewer colors")),
     ];
 
     private static readonly string[] FixedSizes = ["1280x720", "1366x768", "1600x900", "1920x1080", "2560x1440"];
@@ -37,11 +37,11 @@ public sealed partial class SessionView
     private readonly ToggleButton _sound = new();
     private readonly Border _route = new();
     private readonly TextBlock _title = new() { VerticalAlignment = VerticalAlignment.Center, FontWeight = FontWeight.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis };
-    private readonly ComboBox _sizeChoice = new() { MinWidth = 240, ItemsSource = new[] { "An Fenster anpassen", "Wie am Server", "Feste Auflösung" } };
+    private readonly ComboBox _sizeChoice = new() { MinWidth = 240, ItemsSource = new[] { T("An Fenster anpassen", "Fit to window"), T("Wie am Server", "Like the server"), T("Feste Auflösung", "Fixed resolution") } };
     private readonly ComboBox _fixedChoice = new() { MinWidth = 160, ItemsSource = FixedSizes.Select(size => size.Replace("x", " × ")).ToList() };
     private readonly List<QualityCard> _qualityCards = [];
     private readonly InfoBar _qualityNote = new();
-    private readonly Button _reconnectNow = Ui.Button("refresh", "Jetzt neu verbinden", "MatButton.Primary");
+    private readonly Button _reconnectNow = Ui.Button("refresh", T("Jetzt neu verbinden", "Reconnect now"), "MatButton.Primary");
     private readonly ToggleSwitch _soundSwitch = new() { OnContent = "", OffContent = "" };
     private readonly AudioPlayer _audio = new();
     private string _quality = "auto";
@@ -54,16 +54,16 @@ public sealed partial class SessionView
     {
         if (IsDesk)
         {
-            return $"Desk · {(DeskServers.Resolve(_connection.DeskAccountId, _connection.DeskServerUrl)?.Name ?? "Desk-Server")}";
+            return $"Desk · {(DeskServers.Resolve(_connection.DeskAccountId, _connection.DeskServerUrl)?.Name ?? T("Desk-Server", "Desk server"))}";
         }
 
         if (_connection.Via == ConnectVia.Direct)
         {
-            return "Direkt";
+            return T("Direkt", "Direct");
         }
 
-        var name = _connection.MatgateAccountId is { } id && MatgateService.Find(id) is { } account ? account.Name : "MatGate-Server";
-        return _connection.SessionOnMatgate ? $"Auf MatGate-Server · {name}" : $"Über MatGate-Server · {name}";
+        var name = _connection.MatgateAccountId is { } id && MatgateService.Find(id) is { } account ? account.Name : T("MatGate-Server", "MatGate server");
+        return _connection.SessionOnMatgate ? F("Auf MatGate-Server · {0}", "On MatGate server · {0}", name) : F("Über MatGate-Server · {0}", "Via MatGate server · {0}", name);
     }
 
     /// <summary>The quality the session runs with ("auto", "medium", "low", "fast"; tests).</summary>
@@ -75,7 +75,7 @@ public sealed partial class SessionView
     /// <summary>The name, the way it goes and "Anzeige" in the bar above the session (tests: nothing overlaps).</summary>
     internal (Control Title, Control Route, Control Display) BarParts => (_title, _route, _display);
 
-    private static string QualityTitle(string name) => Qualities.FirstOrDefault(quality => quality.Name == name).Title ?? "Flüssig";
+    private static string QualityTitle(string name) => Qualities.FirstOrDefault(quality => quality.Name == name).Title ?? T("Flüssig", "Smooth");
 
     private static string QualityOf(SessionQuality quality) => quality switch
     {
@@ -100,8 +100,8 @@ public sealed partial class SessionView
         _title.Use(TextBlock.ForegroundProperty, "Mat.Text");
         var (icon, text, tone) = IsDesk ? ("share", "Desk", "Mat.AccentText")
             : _connection.Via == ConnectVia.Direct
-            ? ("link", "Direkt", "Mat.TextMuted")
-            : _connection.SessionOnMatgate ? ("server", "Sitzung auf MatGate-Server", "Mat.AccentText") : ("route", "Über MatGate-Server", "Mat.AccentText");
+            ? ("link", T("Direkt", "Direct"), "Mat.TextMuted")
+            : _connection.SessionOnMatgate ? ("server", T("Sitzung auf MatGate-Server", "Session on MatGate server"), "Mat.AccentText") : ("route", T("Über MatGate-Server", "Via MatGate server"), "Mat.AccentText");
         _routeLabel = new IconLabel { Icon = icon, Text = text };
         _routeLabel.Use(TemplatedControl.ForegroundProperty, tone);
         _route.Child = _routeLabel;
@@ -142,29 +142,29 @@ public sealed partial class SessionView
         _display.Click += (_, _) => ShowDisplayChoice();
         _display.Flyout = new Flyout { Content = BuildDisplayPanel(), Placement = PlacementMode.BottomEdgeAlignedRight };
         _display.Flyout.Opened += (_, _) => ShowDisplayChoice();
-        AutomationProperties.SetName(_display, "Anzeige");
-        ToolTip.SetTip(_display, "Größe, Bildqualität, Ton und Leistungsanzeige");
+        AutomationProperties.SetName(_display, T("Anzeige", "Display"));
+        ToolTip.SetTip(_display, T("Größe, Bildqualität, Ton und Leistungsanzeige", "Size, picture quality, sound and performance display"));
         ShowDisplayLabel();
 
         _sound.IsChecked = _soundOn;
         _sound.IsVisible = _connection.Protocol == ConnectionProtocol.Rdp;
-        AutomationProperties.SetName(_sound, "Ton");
+        AutomationProperties.SetName(_sound, T("Ton", "Sound"));
         _sound.IsCheckedChanged += (_, _) => SetSound(_sound.IsChecked == true);
         ShowSoundLabel();
     }
 
-    private void ShowDisplayLabel() => _display.Content = new IconLabel { Icon = "sliders", Text = $"Anzeige: {QualityTitle(_quality)}" };
+    private void ShowDisplayLabel() => _display.Content = new IconLabel { Icon = "sliders", Text = F("Anzeige: {0}", "Display: {0}", QualityTitle(_quality)) };
 
     private void ShowSoundLabel()
     {
-        _sound.Content = new IconLabel { Icon = "bell", Text = _soundOn ? "Ton an" : "Ton aus" };
-        ToolTip.SetTip(_sound, _soundOn ? "Ton ausschalten" : "Ton einschalten");
+        _sound.Content = new IconLabel { Icon = "bell", Text = _soundOn ? T("Ton an", "Sound on") : T("Ton aus", "Sound off") };
+        ToolTip.SetTip(_sound, _soundOn ? T("Ton ausschalten", "Turn sound off") : T("Ton einschalten", "Turn sound on"));
     }
 
     private Control BuildDisplayPanel()
     {
-        AutomationProperties.SetName(_sizeChoice, "Größe");
-        AutomationProperties.SetName(_fixedChoice, "Feste Auflösung");
+        AutomationProperties.SetName(_sizeChoice, T("Größe", "Size"));
+        AutomationProperties.SetName(_fixedChoice, T("Feste Auflösung", "Fixed resolution"));
         _sizeChoice.SelectionChanged += (_, _) => ChooseSize();
         _reconnectNow.IsVisible = false;
         _reconnectNow.Click += (_, _) =>
@@ -185,7 +185,7 @@ public sealed partial class SessionView
             cards.Children.Add(card);
         }
 
-        AutomationProperties.SetName(_soundSwitch, "Ton übertragen");
+        AutomationProperties.SetName(_soundSwitch, T("Ton übertragen", "Transfer sound"));
         _soundSwitch.IsCheckedChanged += (_, _) =>
         {
             if (!_choosing)
@@ -194,9 +194,9 @@ public sealed partial class SessionView
             }
         };
 
-        var done = Ui.Button("check", "Fertig", "MatButton.Primary");
+        var done = Ui.Button("check", T("Fertig", "Done"), "MatButton.Primary");
         done.Click += (_, _) => _display.Flyout?.Hide();
-        var keep = Ui.Colored("Gilt sofort und bleibt für diese Verbindung.", "Mat.TextMuted", 11.5);
+        var keep = Ui.Colored(T("Gilt sofort und bleibt für diese Verbindung.", "Applies at once and stays with this connection."), "Mat.TextMuted", 11.5);
         keep.TextWrapping = TextWrapping.Wrap;
         return new StackPanel
         {
@@ -204,15 +204,15 @@ public sealed partial class SessionView
             Width = 380,
             Children =
             {
-                Ui.Text("Anzeige", null, 15, FontWeight.SemiBold),
-                Section("Größe"),
+                Ui.Text(T("Anzeige", "Display"), null, 15, FontWeight.SemiBold),
+                Section(T("Größe", "Size")),
                 new WrapPanel { ItemSpacing = 8, LineSpacing = 8, Children = { _sizeChoice, _fixedChoice } },
-                Section("Bildqualität"),
+                Section(T("Bildqualität", "Picture quality")),
                 cards,
                 _qualityNote,
                 _reconnectNow,
-                Section("Ton"),
-                new DockPanel { Children = { Ui.Docked(_soundSwitch, Dock.Right), Ui.Text("Ton des Remote-Desktops hier abspielen") } },
+                Section(T("Ton", "Sound")),
+                new DockPanel { Children = { Ui.Docked(_soundSwitch, Dock.Right), Ui.Text(T("Ton des Remote-Desktops hier abspielen", "Play the sound of the remote desktop here")) } },
                 keep,
                 new StackPanel { Orientation = Orientation.Horizontal, Children = { done } },
             },
@@ -354,12 +354,12 @@ public sealed partial class SessionView
         {
             // A direct session gets its picture as the server draws it: the colours (and the looks the server spends on) change only
             // with a new connection.
-            _qualityNote.Show("Die Farben ändern sich beim nächsten Verbinden.", InfoSeverity.Info);
+            _qualityNote.Show(T("Die Farben ändern sich beim nächsten Verbinden.", "The colors change with the next connect."), InfoSeverity.Info);
             _reconnectNow.IsVisible = true;
         }
         else if (_isConnected)
         {
-            _qualityNote.Show("Direkt verbunden kommt das Bild so, wie der Server es zeichnet: weniger Daten spart vor allem „Schnellste Reaktion“ (weniger Farben, ohne Hintergrund).", InfoSeverity.Info);
+            _qualityNote.Show(T("Direkt verbunden kommt das Bild so, wie der Server es zeichnet: weniger Daten spart vor allem „Schnellste Reaktion“ (weniger Farben, ohne Hintergrund).", "Connected directly, the picture comes as the server draws it: “Fastest response” saves the most data (fewer colors, no background)."), InfoSeverity.Info);
         }
     }
 

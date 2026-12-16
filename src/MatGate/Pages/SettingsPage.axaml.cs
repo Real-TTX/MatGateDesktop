@@ -49,6 +49,10 @@ public partial class SettingsPage : UserControl
             }
         });
         TrayRow.Description = TrayBehavior.Description;
+        SshTerminalRow.Description = T("Leer: Windows Terminal bzw. Terminal.app. Sonst ein Befehl, in dem {ssh} für den SSH-Befehl steht, z. B. wezterm start -- {ssh}.",
+            "Empty: Windows Terminal or Terminal.app. Otherwise a command in which {ssh} stands for the SSH command, e.g. wezterm start -- {ssh}.");
+        PolicyHint.Text = T(@"Administratoren können MatGate per Richtlinie einschränken (LockConfiguration, DisableCloud, DisableUpdates, DisableMatgate, DisableSavedPasswords) – unter Windows in HKLM\SOFTWARE\Policies\MatGate, unter macOS per Konfigurationsprofil info.schmoldt.matgate.desktop.",
+            @"Administrators can restrict MatGate by policy (LockConfiguration, DisableCloud, DisableUpdates, DisableMatgate, DisableSavedPasswords) – on Windows in HKLM\SOFTWARE\Policies\MatGate, on macOS with the configuration profile info.schmoldt.matgate.desktop.");
         TraySwitch.IsCheckedChanged += (_, _) => Apply(() => SettingsService.Update(settings => settings with { MinimizeToTray = TraySwitch.IsChecked == true }));
         ThemeChoice.SelectionChanged += (_, _) => Apply(() => SettingsService.Update(settings => settings with { Theme = (ThemeChoice)Math.Max(0, ThemeChoice.SelectedIndex) }));
         LanguageRow.LanguageChanged += (_, language) => Apply(() => SettingsService.Update(settings => settings with { Language = language }));
@@ -108,11 +112,11 @@ public partial class SettingsPage : UserControl
             var locked = AccessPolicy.IsConfigurationLocked;
             if (locked)
             {
-                PolicyNote.Show("Von deiner Organisation festgelegt: die Einstellungen sind gesperrt (Richtlinie LockConfiguration). Du kannst sie ansehen, aber nicht ändern.", InfoSeverity.Info);
+                PolicyNote.Show(T("Von deiner Organisation festgelegt: die Einstellungen sind gesperrt (Richtlinie LockConfiguration). Du kannst sie ansehen, aber nicht ändern.", "Set by your organization: the settings are locked (LockConfiguration policy). You can view them but not change them."), InfoSeverity.Info);
             }
             else if (AccessPolicy.IsCloudDisabled || AccessPolicy.AreUpdatesDisabled || AccessPolicy.IsMatgateDisabled || AccessPolicy.ArePasswordsDisabled)
             {
-                PolicyNote.Show("Von deiner Organisation festgelegt: was eine Richtlinie bestimmt, ist hier ausgeschaltet.", InfoSeverity.Info);
+                PolicyNote.Show(T("Von deiner Organisation festgelegt: was eine Richtlinie bestimmt, ist hier ausgeschaltet.", "Set by your organization: what a policy decides is turned off here."), InfoSeverity.Info);
             }
             else
             {
@@ -149,9 +153,9 @@ public partial class SettingsPage : UserControl
             InstalledVersionText.Text = MatVersion.Value(AppInfo.Version, AppInfo.Channel);
             ChannelText.Text = AppInfo.Channel switch
             {
-                "release" => "Release (Branch main)",
-                "nightly" => "Nightly (Branch dev)",
-                _ => "Lokaler Build – keine Updates",
+                "release" => T("Release (Branch main)", "Release (branch main)"),
+                "nightly" => T("Nightly (Branch dev)", "Nightly (branch dev)"),
+                _ => T("Lokaler Build – keine Updates", "Local build – no updates"),
             };
             LastCheckText.Text = UpdateService.LastCheck is { } last ? Formats.When(last) : "–";
             CheckUpdateButton.IsEnabled = UpdateService.CanUpdate;
@@ -175,7 +179,7 @@ public partial class SettingsPage : UserControl
         CloudLogin.IsEnabled = !AccessPolicy.IsCloudDisabled;
         if (AccessPolicy.IsCloudDisabled)
         {
-            CloudMessage.Show("Von deiner Organisation festgelegt: der Abgleich mit der MatCloud ist ausgeschaltet (Richtlinie DisableCloud).", InfoSeverity.Warning);
+            CloudMessage.Show(T("Von deiner Organisation festgelegt: der Abgleich mit der MatCloud ist ausgeschaltet (Richtlinie DisableCloud).", "Set by your organization: syncing with MatCloud is turned off (DisableCloud policy)."), InfoSeverity.Warning);
         }
         else if (status.State == CloudState.SignedOut)
         {
@@ -239,9 +243,9 @@ public partial class SettingsPage : UserControl
 
     private async void OnResetClick(object? sender, RoutedEventArgs e)
     {
-        if (!await ConfirmDialog.AskAsync(Ui.WindowOf(this), "Einstellungen zurücksetzen?",
-                "Erscheinungsbild, Sitzungen und Updates gehen auf den Anfang. Verbindungen, Zugangsdaten, MatCloud und MatGate-Server bleiben.",
-                "Zurücksetzen", isDestructive: true))
+        if (!await ConfirmDialog.AskAsync(Ui.WindowOf(this), T("Einstellungen zurücksetzen?", "Reset settings?"),
+                T("Erscheinungsbild, Sitzungen und Updates gehen auf den Anfang. Verbindungen, Zugangsdaten, MatCloud und MatGate-Server bleiben.", "Appearance, sessions and updates go back to the start. Connections, credentials, MatCloud and MatGate servers stay."),
+                T("Zurücksetzen", "Reset"), isDestructive: true))
         {
             return;
         }
@@ -249,7 +253,7 @@ public partial class SettingsPage : UserControl
         Apply(() =>
         {
             SettingsService.Update(_ => new AppSettings());
-            PageMessage.Show("Die Einstellungen sind zurückgesetzt.", InfoSeverity.Success);
+            PageMessage.Show(T("Die Einstellungen sind zurückgesetzt.", "The settings have been reset."), InfoSeverity.Success);
         });
     }
 
@@ -280,7 +284,7 @@ public partial class SettingsPage : UserControl
             if (await CloudSyncService.ConnectInBrowserAsync(ServerUrlBox.Text ?? "", DeviceNameBox.Text ?? "", start => Ui.Post(() => ShowBrowserCode(start)),
                     Ui.OpenExternal, _browserSignIn.Token))
             {
-                CloudMessage.Show("Verbunden. Deine Ordner, Verbindungen und Zugangsdaten werden jetzt mit der MatCloud abgeglichen (ohne Passwörter).", InfoSeverity.Success);
+                CloudMessage.Show(T("Verbunden. Deine Ordner, Verbindungen und Zugangsdaten werden jetzt mit der MatCloud abgeglichen (ohne Passwörter).", "Connected. Your folders, connections and credentials are now synced with MatCloud (without passwords)."), InfoSeverity.Success);
             }
         }
         catch (BusinessException exception)
@@ -354,7 +358,7 @@ public partial class SettingsPage : UserControl
             FormErrors.ShowError(this, null, "");
             await CloudSyncService.ConnectAsync(ServerUrlBox.Text ?? "", UserNameBox.Text ?? "", PasswordBox.Text ?? "", DeviceNameBox.Text ?? "");
             PasswordBox.Text = "";
-            CloudMessage.Show("Verbunden. Deine Ordner, Verbindungen und Zugangsdaten werden jetzt mit der MatCloud abgeglichen (ohne Passwörter).", InfoSeverity.Success);
+            CloudMessage.Show(T("Verbunden. Deine Ordner, Verbindungen und Zugangsdaten werden jetzt mit der MatCloud abgeglichen (ohne Passwörter).", "Connected. Your folders, connections and credentials are now synced with MatCloud (without passwords)."), InfoSeverity.Success);
         }
         catch (BusinessException exception)
         {
@@ -376,15 +380,15 @@ public partial class SettingsPage : UserControl
 
     private async void OnDisconnectClick(object? sender, RoutedEventArgs e)
     {
-        if (!await ConfirmDialog.AskAsync(Ui.WindowOf(this), "Von der Cloud abmelden?",
-                "Dieser Computer wird aus deinem Cloud-Konto entfernt und gleicht nicht mehr ab. Die Bibliothek auf diesem Computer bleibt erhalten.",
-                "Abmelden", isDestructive: true))
+        if (!await ConfirmDialog.AskAsync(Ui.WindowOf(this), T("Von der Cloud abmelden?", "Sign out of the cloud?"),
+                T("Dieser Computer wird aus deinem Cloud-Konto entfernt und gleicht nicht mehr ab. Die Bibliothek auf diesem Computer bleibt erhalten.", "This computer is removed from your cloud account and stops syncing. The library on this computer is kept."),
+                T("Abmelden", "Sign out"), isDestructive: true))
         {
             return;
         }
 
         await CloudSyncService.DisconnectAsync();
-        CloudMessage.Show("Abgemeldet.", InfoSeverity.Info);
+        CloudMessage.Show(T("Abgemeldet.", "Signed out."), InfoSeverity.Info);
         LoadCloud();
     }
 
@@ -430,7 +434,7 @@ public partial class SettingsPage : UserControl
         }
         catch (Exception exception) when (exception is BusinessException or HttpRequestException or IOException)
         {
-            UpdateMessage.Show($"Das Update ist fehlgeschlagen: {exception.Message}", InfoSeverity.Error);
+            UpdateMessage.Show(F("Das Update ist fehlgeschlagen: {0}", "The update failed: {0}", exception.Message), InfoSeverity.Error);
             InstallUpdateButton.IsEnabled = CheckUpdateButton.IsEnabled = true;
             UpdateProgress.IsVisible = false;
         }

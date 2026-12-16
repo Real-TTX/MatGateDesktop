@@ -27,7 +27,7 @@ public sealed partial class SessionView
 
     private static Button CreateLocalNetworkButton()
     {
-        var button = Ui.Button("settings", "Systemeinstellungen öffnen");
+        var button = Ui.Button("settings", T("Systemeinstellungen öffnen", "Open System Settings"));
         button.IsVisible = false;
         button.HorizontalAlignment = HorizontalAlignment.Center;
         button.Click += (_, _) => Ui.OpenExternal(LocalNetworkSettingsUrl);
@@ -51,10 +51,13 @@ public sealed partial class SessionView
             Ui.Post(() =>
             {
                 _localNetworkSettings.IsVisible = true;
-                ShowState("Warte auf macOS", "clock", Tone.Warning,
-                    $"{Protocols.Address(_connection)} liegt im lokalen Netzwerk, und macOS lässt MatGate dort noch nicht hinein.\n\n"
+                ShowState(T("Warte auf macOS", "Waiting for macOS"), "clock", Tone.Warning,
+                    F("{0} liegt im lokalen Netzwerk, und macOS lässt MatGate dort noch nicht hinein.\n\n"
                     + "Fragt macOS, ob MatGate Geräte im lokalen Netzwerk finden darf: „Erlauben“ – MatGate verbindet sich dann von selbst. "
-                    + "Sonst in den Systemeinstellungen unter Datenschutz & Sicherheit › Lokales Netzwerk MatGate einschalten.");
+                    + "Sonst in den Systemeinstellungen unter Datenschutz & Sicherheit › Lokales Netzwerk MatGate einschalten.",
+                    "{0} is in the local network, and macOS does not let MatGate in there yet.\n\n"
+                    + "If macOS asks whether MatGate may find devices in the local network: “Allow” – MatGate then connects by itself. "
+                    + "Otherwise turn MatGate on in System Settings under Privacy & Security › Local Network.", Protocols.Address(_connection)));
             });
 
             var until = DateTime.UtcNow + LocalNetworkWait;
@@ -67,16 +70,20 @@ public sealed partial class SessionView
                     Ui.Post(() =>
                     {
                         _localNetworkSettings.IsVisible = false;
-                        ShowState("Verbinde …", "refresh", Tone.Accent, $"Verbinde mit {Protocols.Address(_connection)} …");
+                        ShowState(T("Verbinde …", "Connecting…"), "refresh", Tone.Accent, F("Verbinde mit {0} …", "Connecting to {0}…", Protocols.Address(_connection)));
                     });
                     return true;
                 }
             }
 
-            Ui.Post(() => Ended(
-                $"{Protocols.Address(_connection)} liegt im lokalen Netzwerk, und macOS lässt MatGate nicht hinein.\n\n"
+            Ui.Post(() => Ended(F(
+                "{0} liegt im lokalen Netzwerk, und macOS lässt MatGate nicht hinein.\n\n"
                 + "Systemeinstellungen › Datenschutz & Sicherheit › Lokales Netzwerk: MatGate einschalten, dann „Neu verbinden“. "
-                + "Ist MatGate dort schon an, einmal aus- und wieder einschalten – nach einem Update erkennt macOS die App sonst nicht wieder."));
+                + "Ist MatGate dort schon an, einmal aus- und wieder einschalten – nach einem Update erkennt macOS die App sonst nicht wieder.",
+                "{0} is in the local network, and macOS does not let MatGate in.\n\n"
+                + "System Settings › Privacy & Security › Local Network: turn MatGate on, then “Reconnect”. "
+                + "If MatGate is already on there, turn it off and on again – after an update macOS otherwise does not recognize the app.",
+                Protocols.Address(_connection))));
             return false;
         }
         catch (OperationCanceledException)

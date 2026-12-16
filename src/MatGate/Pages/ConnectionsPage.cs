@@ -30,33 +30,34 @@ public sealed class ConnectionsPage : UserControl
     private readonly ComboBox _sort;
     private readonly CheckBox _favorites;
     private readonly ToggleButton _descending = new() { Padding = new Thickness(8, 4) };
-    private readonly Button _connect = Ui.Button("play", "Verbinden", "MatButton.Primary");
-    private readonly Button _new = Ui.Button("plus", "Neue Verbindung");
-    private readonly Button _edit = Ui.Button("edit", "Bearbeiten");
-    private readonly Button _duplicate = Ui.Button("copy", "Duplizieren");
-    private readonly Button _import = Ui.Button("download", "Importieren");
-    private readonly Button _export = Ui.Button("upload", "Exportieren");
-    private readonly Button _delete = Ui.Button("trash", "Löschen", "MatButton.Danger");
+    private readonly Button _connect = Ui.Button("play", T("Verbinden", "Connect"), "MatButton.Primary");
+    private readonly Button _new = Ui.Button("plus", T("Neue Verbindung", "New connection"));
+    private readonly Button _edit = Ui.Button("edit", T("Bearbeiten", "Edit"));
+    private readonly Button _duplicate = Ui.Button("copy", T("Duplizieren", "Duplicate"));
+    private readonly Button _import = Ui.Button("download", T("Importieren", "Import"));
+    private readonly Button _export = Ui.Button("upload", T("Exportieren", "Export"));
+    private readonly Button _delete = Ui.Button("trash", T("Löschen", "Delete"), "MatButton.Danger");
     private IReadOnlyList<RemoteFolder> _folders = [];
     private int _page;
 
     public ConnectionsPage()
     {
         _layout = new ListLayout<RemoteConnection>(
-            "Verbindungen",
-            "Deine Verbindungen: Remote Desktop, VNC, SSH, Dateien (SFTP, FTP, SMB, WebDAV), Websites und Datenbanken öffnen als Tab in MatGate. Ein Doppelklick verbindet.",
-            "Name, Adresse, Benutzer, Notiz oder Schlagwort suchen",
-            "Verbindungen",
+            T("Verbindungen", "Connections"),
+            T("Deine Verbindungen: Remote Desktop, VNC, SSH, Dateien (SFTP, FTP, SMB, WebDAV), Websites und Datenbanken öffnen als Tab in MatGate. Ein Doppelklick verbindet.",
+                "Your connections: Remote Desktop, VNC, SSH, files (SFTP, FTP, SMB, WebDAV), websites and databases open as a tab in MatGate. A double click connects."),
+            T("Name, Adresse, Benutzer, Notiz oder Schlagwort suchen", "Search name, address, user, note or tag"),
+            T("Verbindungen", "Connections"),
             Row);
-        _protocol = _layout.Toolbar.AddChoice("Protokoll", ["Alle Protokolle", .. Protocols.Names], 190);
-        _folder = _layout.Toolbar.AddChoice("Ordner", ["Alle Ordner"], 190);
-        _sort = _layout.Toolbar.AddChoice("Sortierung", ["Nach Name", "Zuletzt verwendet", "Nach Adresse", "Nach Protokoll"], 180);
+        _protocol = _layout.Toolbar.AddChoice(T("Protokoll", "Protocol"), [T("Alle Protokolle", "All protocols"), .. Protocols.Names], 190);
+        _folder = _layout.Toolbar.AddChoice(T("Ordner", "Folder"), [T("Alle Ordner", "All folders")], 190);
+        _sort = _layout.Toolbar.AddChoice(T("Sortierung", "Sort"), [T("Nach Name", "By name"), T("Zuletzt verwendet", "Recent"), T("Nach Adresse", "By address"), T("Nach Protokoll", "By protocol")], 180);
         _descending.Content = new MatIcon { Icon = "sort", Size = 16 };
-        AutomationProperties.SetName(_descending, "Absteigend sortieren");
-        ToolTip.SetTip(_descending, "Reihenfolge umkehren");
+        AutomationProperties.SetName(_descending, T("Absteigend sortieren", "Sort descending"));
+        ToolTip.SetTip(_descending, T("Reihenfolge umkehren", "Reverse order"));
         _descending.IsCheckedChanged += (_, _) => Refresh();
         _layout.Toolbar.AddItem(_descending);
-        _favorites = _layout.Toolbar.AddSwitch("Nur Favoriten");
+        _favorites = _layout.Toolbar.AddSwitch(T("Nur Favoriten", "Favorites only"));
         _layout.Toolbar.Changed += (_, _) =>
         {
             _page = 0;
@@ -134,7 +135,7 @@ public sealed class ConnectionsPage : UserControl
     public void Refresh()
     {
         var locked = AccessPolicy.IsConfigurationLocked;
-        _layout.ShowPolicy(locked ? ListLayout<RemoteConnection>.LockedNote("Verbindungen") : null);
+        _layout.ShowPolicy(locked ? ListLayout<RemoteConnection>.LockedNote(T("Verbindungen", "connections")) : null);
         RefreshFolders();
 
         var query = new ConnectionQuery
@@ -151,18 +152,18 @@ public sealed class ConnectionsPage : UserControl
         var result = LibraryService.Query(query);
         _page = result.Page - 1;
         var all = LibraryService.Connections().Count;
-        var count = result.Total == all ? (all == 1 ? "1 Verbindung" : $"{all} Verbindungen") : $"{result.Total} von {all} Verbindungen";
+        var count = result.Total == all ? (all == 1 ? T("1 Verbindung", "1 connection") : F("{0} Verbindungen", "{0} connections", all)) : F("{0} von {1} Verbindungen", "{0} of {1} connections", result.Total, all);
         var empty = all == 0
-            ? new EmptyState("monitor", "Noch keine Verbindung", "Lege deine erste Verbindung an – oder importiere eine RDP-Datei bzw. eine Bibliothek von MatGate.",
+            ? new EmptyState("monitor", T("Noch keine Verbindung", "No connection yet"), T("Lege deine erste Verbindung an – oder importiere eine RDP-Datei bzw. eine Bibliothek von MatGate.", "Create your first connection – or import an RDP file or a MatGate library."),
                 locked ? null : NewButton())
-            : new EmptyState("search", "Nichts gefunden", "Keine Verbindung passt zu Suche und Filter.");
+            : new EmptyState("search", T("Nichts gefunden", "Nothing found"), T("Keine Verbindung passt zu Suche und Filter.", "No connection matches the search and filter."));
         _layout.Show(result.Items, connection => connection.Id, count, empty, _page, result.PageCount, result.Total, PageSize);
         ApplyButtons();
     }
 
     private Button NewButton()
     {
-        var button = Ui.Button("plus", "Neue Verbindung", "MatButton.Primary");
+        var button = Ui.Button("plus", T("Neue Verbindung", "New connection"), "MatButton.Primary");
         button.Click += (_, _) => Ui.MainOf(this)?.ShowConnectionForm(null, FolderFilter);
         return button;
     }
@@ -171,7 +172,7 @@ public sealed class ConnectionsPage : UserControl
     {
         var chosen = FolderFilter;
         _folders = [.. LibraryService.Folders().OrderBy(folder => LibraryService.FolderPath(folder.Id), StringComparer.CurrentCultureIgnoreCase)];
-        var names = new List<string> { "Alle Ordner" };
+        var names = new List<string> { T("Alle Ordner", "All folders") };
         names.AddRange(_folders.Select(folder => LibraryService.FolderPath(folder.Id)));
         if (_folder.ItemsSource is IReadOnlyList<string> current && current.SequenceEqual(names))
         {
@@ -244,12 +245,12 @@ public sealed class ConnectionsPage : UserControl
 
         var files = await storage.OpenFilePickerAsync(new FilePickerOpenOptions
         {
-            Title = "Verbindungen importieren",
+            Title = T("Verbindungen importieren", "Import connections"),
             AllowMultiple = true,
             FileTypeFilter =
             [
-                new FilePickerFileType("MatGate und Remote Desktop") { Patterns = ["*.thixgate.json", "*.rdp"] },
-                new FilePickerFileType("Alle Dateien") { Patterns = ["*"] },
+                new FilePickerFileType(T("MatGate und Remote Desktop", "MatGate and Remote Desktop")) { Patterns = ["*.thixgate.json", "*.rdp"] },
+                new FilePickerFileType(T("Alle Dateien", "All files")) { Patterns = ["*"] },
             ],
         });
         var results = new List<string>();
@@ -287,10 +288,10 @@ public sealed class ConnectionsPage : UserControl
 
         var file = await storage.SaveFilePickerAsync(new FilePickerSaveOptions
         {
-            Title = "Bibliothek exportieren",
-            SuggestedFileName = "Verbindungen" + TransferService.FileExtension,
+            Title = T("Bibliothek exportieren", "Export library"),
+            SuggestedFileName = T("Verbindungen", "Connections") + TransferService.FileExtension,
             DefaultExtension = "json",
-            FileTypeChoices = [new FilePickerFileType("MatGate-Bibliothek") { Patterns = ["*.thixgate.json"] }],
+            FileTypeChoices = [new FilePickerFileType(T("MatGate-Bibliothek", "MatGate library")) { Patterns = ["*.thixgate.json"] }],
         });
         if (file?.TryGetLocalPath() is not { } path)
         {
@@ -300,11 +301,11 @@ public sealed class ConnectionsPage : UserControl
         try
         {
             TransferService.Export(path);
-            _layout.Message.Show($"Die Bibliothek ist in {Path.GetFileName(path)} gespeichert – ohne Passwörter.", InfoSeverity.Success);
+            _layout.Message.Show(F("Die Bibliothek ist in {0} gespeichert – ohne Passwörter.", "The library is saved in {0} – without passwords.", Path.GetFileName(path)), InfoSeverity.Success);
         }
         catch (IOException exception)
         {
-            _layout.Message.Show($"Die Datei konnte nicht geschrieben werden: {exception.Message}", InfoSeverity.Error);
+            _layout.Message.Show(F("Die Datei konnte nicht geschrieben werden: {0}", "The file could not be written: {0}", exception.Message), InfoSeverity.Error);
         }
     }
 
@@ -316,7 +317,7 @@ public sealed class ConnectionsPage : UserControl
         title.Children.Add(new Border { Child = new TextBlock { Text = protocolName } }.Themed("MatBadge.Soft"));
         if (connection.Via == ConnectVia.Matgate)
         {
-            title.Children.Add(new Border { Child = new TextBlock { Text = "über MatGate-Server" } }.Themed("MatBadge.Soft"));
+            title.Children.Add(new Border { Child = new TextBlock { Text = T("über MatGate-Server", "via MatGate server") } }.Themed("MatBadge.Soft"));
         }
 
         var details = new List<string> { Protocols.Address(connection) };
@@ -333,7 +334,7 @@ public sealed class ConnectionsPage : UserControl
 
         if (connection.LastUsed is { } used)
         {
-            details.Add($"zuletzt {Formats.When(used)}");
+            details.Add(F("zuletzt {0}", "last used {0}", Formats.When(used)));
         }
 
         var text = new StackPanel
@@ -349,8 +350,8 @@ public sealed class ConnectionsPage : UserControl
         };
 
         var star = new Button { Padding = new Thickness(6), Content = new MatIcon { Icon = "star", Size = 18, IsFilled = connection.IsFavorite } }.Themed("MatButton.Ghost");
-        AutomationProperties.SetName(star, connection.IsFavorite ? "Aus den Favoriten nehmen" : "Zu den Favoriten");
-        ToolTip.SetTip(star, connection.IsFavorite ? "Favorit – zum Entfernen klicken" : "Als Favorit markieren");
+        AutomationProperties.SetName(star, connection.IsFavorite ? T("Aus den Favoriten nehmen", "Remove from favorites") : T("Zu den Favoriten", "Add to favorites"));
+        ToolTip.SetTip(star, connection.IsFavorite ? T("Favorit – zum Entfernen klicken", "Favorite – click to remove") : T("Als Favorit markieren", "Mark as favorite"));
         star.IsEnabled = !AccessPolicy.IsConfigurationLocked;
         star.Click += (_, e) =>
         {
@@ -365,8 +366,8 @@ public sealed class ConnectionsPage : UserControl
             }
         };
 
-        var connect = Ui.Button("play", "Verbinden");
-        AutomationProperties.SetName(connect, $"{connection.Name} verbinden");
+        var connect = Ui.Button("play", T("Verbinden", "Connect"));
+        AutomationProperties.SetName(connect, F("{0} verbinden", "Connect {0}", connection.Name));
         connect.Click += async (_, e) =>
         {
             e.Handled = true;

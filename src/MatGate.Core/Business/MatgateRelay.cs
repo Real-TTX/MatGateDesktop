@@ -86,16 +86,16 @@ public static class MatgateRelay
         AccessPolicy.EnsureMatgateAllowed();
         if (connection.Via != ConnectVia.Matgate)
         {
-            throw new BusinessException("Diese Verbindung geht direkt, nicht über einen MatGate-Server.");
+            throw new BusinessException(T("Diese Verbindung geht direkt, nicht über einen MatGate-Server.", "This connection goes directly, not via a MatGate server."));
         }
 
         var account = (connection.MatgateAccountId is { } accountId ? MatgateService.Find(accountId) : null)
-            ?? throw new BusinessException("Der MatGate-Server dieser Verbindung ist auf diesem Computer nicht eingerichtet (Gateway › Verbinden über).");
+            ?? throw new BusinessException(T("Der MatGate-Server dieser Verbindung ist auf diesem Computer nicht eingerichtet (Gateway › Verbinden über).", "The MatGate server of this connection is not set up on this computer (Gateway › Connect via)."));
         var token = MatgateService.ReadToken(account)
-            ?? throw new BusinessException($"Dieser Computer ist bei „{account.Name}“ nicht angemeldet (MatGate-Server › Anmelden).");
+            ?? throw new BusinessException(F("Dieser Computer ist bei „{0}“ nicht angemeldet (MatGate-Server › Anmelden).", "This computer is not signed in at “{0}” (MatGate servers › Sign in).", account.Name));
         if (connection.MatgateConnectionId is not { } matgateConnection)
         {
-            throw new BusinessException("Bitte unter „Gateway“ die Verbindung auf dem MatGate-Server wählen, über die verbunden wird.");
+            throw new BusinessException(T("Bitte unter „Gateway“ die Verbindung auf dem MatGate-Server wählen, über die verbunden wird.", "Please choose under “Gateway” the connection on the MatGate server to connect through."));
         }
 
         var uri = RelayUri(account.ServerUrl, matgateConnection);
@@ -159,12 +159,12 @@ public static class MatgateRelay
             Log.Warning($"Relay over Matgate {account.Id}: {(int)status} {refused.Message}");
             throw new BusinessException(status switch
             {
-                HttpStatusCode.Unauthorized => $"Dieser Computer ist bei „{account.Name}“ nicht mehr angemeldet – bitte neu anmelden (MatGate-Server › Anmelden).",
-                HttpStatusCode.NotFound => $"Diese Verbindung gibt es in „{account.Name}“ nicht (mehr), oder du darfst dich nicht mit ihr verbinden.",
-                HttpStatusCode.BadGateway => $"„{account.Name}“ erreicht den Host dieser Verbindung nicht.",
-                HttpStatusCode.TooManyRequests => $"„{account.Name}“ nimmt gerade keine weitere Verbindung an – bitte gleich noch einmal.",
-                0 => $"„{account.Name}“ ist unter {account.ServerUrl} nicht erreichbar.",
-                _ => $"„{account.Name}“ hat die Verbindung abgelehnt ({(int)status}).",
+                HttpStatusCode.Unauthorized => F("Dieser Computer ist bei „{0}“ nicht mehr angemeldet – bitte neu anmelden (MatGate-Server › Anmelden).", "This computer is no longer signed in at “{0}” – please sign in again (MatGate servers › Sign in).", account.Name),
+                HttpStatusCode.NotFound => F("Diese Verbindung gibt es in „{0}“ nicht (mehr), oder du darfst dich nicht mit ihr verbinden.", "This connection does not exist in “{0}” (any more), or you may not connect to it.", account.Name),
+                HttpStatusCode.BadGateway => F("„{0}“ erreicht den Host dieser Verbindung nicht.", "“{0}” cannot reach the host of this connection.", account.Name),
+                HttpStatusCode.TooManyRequests => F("„{0}“ nimmt gerade keine weitere Verbindung an – bitte gleich noch einmal.", "“{0}” is not taking another connection right now – please try again in a moment.", account.Name),
+                0 => F("„{0}“ ist unter {1} nicht erreichbar.", "“{0}” is not reachable at {1}.", account.Name, account.ServerUrl),
+                _ => F("„{0}“ hat die Verbindung abgelehnt ({1}).", "“{0}” refused the connection ({1}).", account.Name, (int)status),
             });
         }
     }

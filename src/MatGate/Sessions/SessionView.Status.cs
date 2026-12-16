@@ -103,8 +103,8 @@ public sealed partial class SessionView
     {
         _status.Themed("MatButton.Ghost");
         _status.Content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { _statusDot, _spark, _framesChip, _latencyChip, _rateChip } };
-        AutomationProperties.SetName(_status, "Verbindungsstatus");
-        ToolTip.SetTip(_status, "Bilder pro Sekunde, Latenz und Datenrate – klicken für die letzte Minute");
+        AutomationProperties.SetName(_status, T("Verbindungsstatus", "Connection status"));
+        ToolTip.SetTip(_status, T("Bilder pro Sekunde, Latenz und Datenrate – klicken für die letzte Minute", "Frames per second, latency and data rate – click for the last minute"));
         _statusDot.Use(Avalonia.Controls.Shapes.Shape.FillProperty, "Mat.TextFaint");
         foreach (var graph in new[] { _spark, _graph, _perfGraph })
         {
@@ -147,12 +147,12 @@ public sealed partial class SessionView
         {
             Orientation = Orientation.Horizontal,
             Spacing = 14,
-            Children = { Legend("Mat.Success", "Bilder/s"), Legend("Mat.Warning", "Latenz"), Legend("Mat.Accent", "Datenrate") },
+            Children = { Legend("Mat.Success", T("Bilder/s", "fps")), Legend("Mat.Warning", T("Latenz", "Latency")), Legend("Mat.Accent", T("Datenrate", "Data rate")) },
         };
         var graphBox = new Border { Padding = new Thickness(8, 6), CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(1), Child = new StackPanel { Spacing = 6, Children = { _graph, legend } } }
             .Use(Border.BackgroundProperty, "Mat.Bg").Use(Border.BorderBrushProperty, "Mat.Border");
 
-        AutomationProperties.SetName(_overlaySwitch, "Leistungsanzeige im Bild");
+        AutomationProperties.SetName(_overlaySwitch, T("Leistungsanzeige im Bild", "Performance display in the picture"));
         _overlaySwitch.IsCheckedChanged += (_, _) =>
         {
             if (SettingsService.Get().PerformanceOverlay != (_overlaySwitch.IsChecked == true))
@@ -160,9 +160,9 @@ public sealed partial class SessionView
                 SaveOverlay(settings => settings with { PerformanceOverlay = _overlaySwitch.IsChecked == true });
             }
         };
-        var sizes = Segments(["small", "medium", "large"], ["Klein", "Mittel", "Groß"], () => SettingsService.Get().PerformanceSize,
+        var sizes = Segments(["small", "medium", "large"], [T("Klein", "Small"), T("Mittel", "Medium"), T("Groß", "Large")], () => SettingsService.Get().PerformanceSize,
             value => SaveOverlay(settings => settings with { PerformanceSize = value }));
-        var corners = Segments(["top-left", "top-right", "bottom-left", "bottom-right"], ["Oben links", "Oben rechts", "Unten links", "Unten rechts"],
+        var corners = Segments(["top-left", "top-right", "bottom-left", "bottom-right"], [T("Oben links", "Top left"), T("Oben rechts", "Top right"), T("Unten links", "Bottom left"), T("Unten rechts", "Bottom right")],
             () => SettingsService.Get().PerformanceCorner, value => SaveOverlay(settings => settings with { PerformanceCorner = value }));
         _overlayOptions.Children.AddRange([sizes, corners]);
 
@@ -172,13 +172,13 @@ public sealed partial class SessionView
             Width = 360,
             Children =
             {
-                Ui.Text("Verbindung", null, 14, FontWeight.SemiBold),
+                Ui.Text(T("Verbindung", "Connection"), null, 14, FontWeight.SemiBold),
                 graphBox,
                 _details,
                 Ui.Line(new Thickness(0, 2)),
-                new DockPanel { Children = { Ui.Docked(_overlaySwitch, Dock.Right), Ui.Text("Leistungsanzeige im Bild") } },
+                new DockPanel { Children = { Ui.Docked(_overlaySwitch, Dock.Right), Ui.Text(T("Leistungsanzeige im Bild", "Performance display in the picture")) } },
                 _overlayOptions,
-                Ui.Colored("Die Statusleiste ausblenden: Einstellungen › Sitzungen.", "Mat.TextMuted", 11.5),
+                Ui.Colored(T("Die Statusleiste ausblenden: Einstellungen › Sitzungen.", "Hide the status bar: Settings › Sessions."), "Mat.TextMuted", 11.5),
             },
         };
     }
@@ -262,7 +262,7 @@ public sealed partial class SessionView
         _lastBytes = (_backend as IScreenMeter)?.BytesReceived ?? 0;
         _status.IsVisible = IsScreen;
         _framesChip.Text = "";
-        _latencyChip.Text = "Messe …";
+        _latencyChip.Text = T("Messe …", "Measuring…");
         _latencyChip.Tone(null);
         _rateChip.Text = "";
         ApplyOverlaySettings();
@@ -371,7 +371,7 @@ public sealed partial class SessionView
             return;
         }
 
-        var depth = _backend?.ColorDepth is > 0 and < 24 and var bits ? $"  {bits} Bit" : "";
+        var depth = _backend?.ColorDepth is > 0 and < 24 and var bits ? F("  {0} Bit", "  {0}-bit", bits) : "";
         _perfText.Text = $"{first}  {Rate(kilobits)}\n{PictureSize.Width}×{PictureSize.Height}{depth}  {RouteText()}";
         if (size == "large")
         {
@@ -386,30 +386,30 @@ public sealed partial class SessionView
         var fps = latest?.Frames ?? 0;
         var rows = new List<(string Label, string Value, string? Tone)>
         {
-            ("Zustand", _pill.Text, null),
-            ("Verbindung", Protocols.Address(_connection), null),
-            ("Weg", RouteText(), null),
-            ("Bilder/s", $"{fps} gezeigt" + (_samples.Count > 1 ? $" · Mittel {_samples.Average(sample => sample.Frames):0.#}" : ""), null),
-            ("Bildzeit", fps > 0 ? $"{1000 / fps:0} ms" : "–", null),
-            ("Latenz", latencies.Count == 0
-                ? "nicht messbar"
-                : $"{Milliseconds(latencies[^1])} · Mittel {Milliseconds(latencies.Average())} · {Milliseconds(latencies.Min())} – {Milliseconds(latencies.Max())}",
+            (T("Zustand", "State"), _pill.Text, null),
+            (T("Verbindung", "Connection"), Protocols.Address(_connection), null),
+            (T("Weg", "Route"), RouteText(), null),
+            (T("Bilder/s", "fps"), F("{0} gezeigt", "{0} shown", fps) + (_samples.Count > 1 ? F(" · Mittel {0:0.#}", " · average {0:0.#}", _samples.Average(sample => sample.Frames)) : ""), null),
+            (T("Bildzeit", "Frame time"), fps > 0 ? $"{1000 / fps:0} ms" : "–", null),
+            (T("Latenz", "Latency"), latencies.Count == 0
+                ? T("nicht messbar", "not measurable")
+                : F("{0} · Mittel {1} · {2} – {3}", "{0} · average {1} · {2} – {3}", Milliseconds(latencies[^1]), Milliseconds(latencies.Average()), Milliseconds(latencies.Min()), Milliseconds(latencies.Max())),
                 LatencyTone(latencies.Count == 0 ? null : latencies[^1])),
         };
 
         // Über Matgate: the two legs of it on their own.
         if (_connection.Via == ConnectVia.Matgate)
         {
-            rows.Add(("  bis MatGate-Server", _toMatgate is { } toMatgate ? Milliseconds(toMatgate) : "–", null));
-            rows.Add(("  MatGate-Server → Host", _hostLatency is { } host ? Milliseconds(host) : "meldet der Server nicht", null));
+            rows.Add((T("  bis MatGate-Server", "  to MatGate server"), _toMatgate is { } toMatgate ? Milliseconds(toMatgate) : "–", null));
+            rows.Add((T("  MatGate-Server → Host", "  MatGate server → host"), _hostLatency is { } host ? Milliseconds(host) : T("meldet der Server nicht", "not reported by the server"), null));
         }
 
         rows.AddRange(
         [
-            ("Datenrate", $"{Rate(latest?.Kilobits ?? 0)} · Mittel {Rate(_samples.Count == 0 ? 0 : _samples.Average(sample => sample.Kilobits))}", null),
-            ("Empfangen", Bytes((_backend as IScreenMeter)?.BytesReceived ?? 0), null),
-            ("Bild", $"{PictureSize.Width} × {PictureSize.Height}" + (_backend?.ColorDepth is > 0 and var depth ? $" · {depth} Bit" : ""), null),
-            ("Bildqualität", QualityTitle(_quality), null),
+            (T("Datenrate", "Data rate"), F("{0} · Mittel {1}", "{0} · average {1}", Rate(latest?.Kilobits ?? 0), Rate(_samples.Count == 0 ? 0 : _samples.Average(sample => sample.Kilobits))), null),
+            (T("Empfangen", "Received"), Bytes((_backend as IScreenMeter)?.BytesReceived ?? 0), null),
+            (T("Bild", "Picture"), $"{PictureSize.Width} × {PictureSize.Height}" + (_backend?.ColorDepth is > 0 and var depth ? F(" · {0} Bit", " · {0}-bit", depth) : ""), null),
+            (T("Bildqualität", "Picture quality"), QualityTitle(_quality), null),
         ]);
 
         _details.Children.Clear();
@@ -426,20 +426,23 @@ public sealed partial class SessionView
         _graph.Show([.. _samples]);
     }
 
+    // A number a person reads: German as it was (de-DE, also on a system with another German region), else in the culture in force.
+    private static CultureInfo Decimals => MatLanguage.IsGerman ? CultureInfo.GetCultureInfo("de-DE") : MatLanguage.Culture;
+
     private static string Number(double ms) =>
-        ms < 10 ? ms.ToString("0.0", CultureInfo.GetCultureInfo("de-DE")) : Math.Round(ms).ToString(CultureInfo.InvariantCulture);
+        ms < 10 ? ms.ToString("0.0", Decimals) : Math.Round(ms).ToString(CultureInfo.InvariantCulture);
 
     private static string Milliseconds(double ms) =>
-        ms < 10 ? ms.ToString("0.0", CultureInfo.GetCultureInfo("de-DE")) + " ms" : Math.Round(ms).ToString(CultureInfo.InvariantCulture) + " ms";
+        ms < 10 ? ms.ToString("0.0", Decimals) + " ms" : Math.Round(ms).ToString(CultureInfo.InvariantCulture) + " ms";
 
     private static string Rate(double kilobits) => kilobits >= 1000
-        ? (kilobits / 1000).ToString("0.0", CultureInfo.GetCultureInfo("de-DE")) + " Mbit/s"
+        ? (kilobits / 1000).ToString("0.0", Decimals) + " Mbit/s"
         : Math.Round(kilobits).ToString(CultureInfo.InvariantCulture) + " kbit/s";
 
     private static string Bytes(long bytes) => bytes switch
     {
-        >= 1L << 30 => (bytes / (double)(1L << 30)).ToString("0.0", CultureInfo.GetCultureInfo("de-DE")) + " GB",
-        >= 1L << 20 => (bytes / (double)(1L << 20)).ToString("0.0", CultureInfo.GetCultureInfo("de-DE")) + " MB",
+        >= 1L << 30 => (bytes / (double)(1L << 30)).ToString("0.0", Decimals) + " GB",
+        >= 1L << 20 => (bytes / (double)(1L << 20)).ToString("0.0", Decimals) + " MB",
         _ => Math.Round(bytes / 1024.0).ToString(CultureInfo.InvariantCulture) + " KB",
     };
 }

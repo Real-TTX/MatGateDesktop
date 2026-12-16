@@ -47,7 +47,7 @@ public static class AccessPolicy
     {
         if (IsMatgateDisabled)
         {
-            throw new BusinessException("Der MatGate-Server wurde von einem Administrator deaktiviert (Richtlinie DisableMatgate).");
+            throw new BusinessException(T("Der MatGate-Server wurde von einem Administrator deaktiviert (Richtlinie DisableMatgate).", "The MatGate server was turned off by an administrator (policy DisableMatgate)."));
         }
     }
 
@@ -55,7 +55,7 @@ public static class AccessPolicy
     {
         if (ArePasswordsDisabled)
         {
-            throw new BusinessException("Gespeicherte Passwörter wurden von einem Administrator deaktiviert (Richtlinie DisableSavedPasswords).", "Password");
+            throw new BusinessException(T("Gespeicherte Passwörter wurden von einem Administrator deaktiviert (Richtlinie DisableSavedPasswords).", "Saved passwords were turned off by an administrator (policy DisableSavedPasswords)."), "Password");
         }
     }
 
@@ -63,7 +63,7 @@ public static class AccessPolicy
     {
         if (IsConfigurationLocked)
         {
-            throw new BusinessException("Die Einstellungen wurden von einem Administrator gesperrt (Richtlinie LockConfiguration).");
+            throw new BusinessException(T("Die Einstellungen wurden von einem Administrator gesperrt (Richtlinie LockConfiguration).", "The settings were locked by an administrator (policy LockConfiguration)."));
         }
     }
 
@@ -71,7 +71,7 @@ public static class AccessPolicy
     {
         if (IsCloudDisabled)
         {
-            throw new BusinessException("Der Abgleich mit der MatCloud wurde von einem Administrator deaktiviert (Richtlinie DisableCloud).");
+            throw new BusinessException(T("Der Abgleich mit der MatCloud wurde von einem Administrator deaktiviert (Richtlinie DisableCloud).", "Sync with MatCloud was turned off by an administrator (policy DisableCloud)."));
         }
     }
 
@@ -79,7 +79,7 @@ public static class AccessPolicy
     {
         if (AreUpdatesDisabled)
         {
-            throw new BusinessException("Updates wurden von einem Administrator deaktiviert (Richtlinie DisableUpdates).");
+            throw new BusinessException(T("Updates wurden von einem Administrator deaktiviert (Richtlinie DisableUpdates).", "Updates were turned off by an administrator (policy DisableUpdates)."));
         }
     }
 

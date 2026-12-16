@@ -26,10 +26,10 @@ public sealed class QueryDocument : UserControl
     private readonly DatabaseSession _session;
     private readonly TextBox _editor = new() { AcceptsReturn = true, AcceptsTab = true, TextWrapping = TextWrapping.NoWrap, FontFamily = Mono, MinHeight = 120 };
     private readonly ComboBox _database = new() { MinWidth = 180 };
-    private readonly Button _run = Ui.Button("play", "Ausführen", "MatButton.Primary");
-    private readonly Button _cancel = Ui.Button("stop", "Abbrechen");
-    private readonly Button _plan = Ui.Button("route", "Plan");
-    private readonly Button _history = Ui.Button("clock", "Verlauf");
+    private readonly Button _run = Ui.Button("play", T("Ausführen", "Run"), "MatButton.Primary");
+    private readonly Button _cancel = Ui.Button("stop", T("Abbrechen", "Cancel"));
+    private readonly Button _plan = Ui.Button("route", T("Plan", "Plan"));
+    private readonly Button _history = Ui.Button("clock", T("Verlauf", "History"));
     private readonly StackPanel _results = new() { Spacing = 12 };
     private readonly TextBlock _messages = new() { TextWrapping = TextWrapping.Wrap };
     private CancellationTokenSource? _running;
@@ -39,8 +39,8 @@ public sealed class QueryDocument : UserControl
         _owner = owner;
         _session = session;
         _editor.Text = sql;
-        AutomationProperties.SetName(_editor, "Abfrage");
-        AutomationProperties.SetName(_database, "Datenbank");
+        AutomationProperties.SetName(_editor, T("Abfrage", "Query"));
+        AutomationProperties.SetName(_database, T("Datenbank", "Database"));
         _database.ItemsSource = owner.DatabaseNames;
         _database.SelectedItem = database ?? owner.DatabaseNames.FirstOrDefault();
         _cancel.IsEnabled = false;
@@ -49,8 +49,8 @@ public sealed class QueryDocument : UserControl
         _plan.Click += async (_, _) => await PlanAsync();
         _history.Flyout = new MenuFlyout();
         ((MenuFlyout)_history.Flyout).Opening += (_, _) => ((MenuFlyout)_history.Flyout).ItemsSource = HistoryItems();
-        ToolTip.SetTip(_run, "Strg+Enter oder F5 – nur die Auswahl, wenn etwas markiert ist");
-        ToolTip.SetTip(_plan, "Strg+L: wie der Server die Abfrage ausführt");
+        ToolTip.SetTip(_run, T("Strg+Enter oder F5 – nur die Auswahl, wenn etwas markiert ist", "Ctrl+Enter or F5 – only the selection, if something is selected"));
+        ToolTip.SetTip(_plan, T("Strg+L: wie der Server die Abfrage ausführt", "Ctrl+L: how the server runs the query"));
         _editor.AddHandler(KeyDownEvent, async (_, e) =>
         {
             var command = e.KeyModifiers.HasFlag(OperatingSystem.IsMacOS() ? KeyModifiers.Meta : KeyModifiers.Control);
@@ -119,21 +119,21 @@ public sealed class QueryDocument : UserControl
             foreach (var result in batch.Results.Where(result => result.Columns.Count > 0))
             {
                 number++;
-                _results.Children.Add(ResultPanel(result, batch.Results.Count(item => item.Columns.Count > 0) > 1 ? $"Ergebnis {number}" : "Ergebnis", sql));
+                _results.Children.Add(ResultPanel(result, batch.Results.Count(item => item.Columns.Count > 0) > 1 ? F("Ergebnis {0}", "Result {0}", number) : T("Ergebnis", "Result"), sql));
             }
 
             var parts = new List<string>();
             foreach (var result in batch.Results.Where(result => result.Columns.Count > 0))
             {
-                parts.Add($"{result.Rows.Count:N0} Zeilen{(result.Truncated ? $" (gekürzt auf {DatabaseSession.MaxRows:N0} – Export liefert alle)" : "")}");
+                parts.Add(F("{0:N0} Zeilen", result.Rows.Count == 1 ? "{0:N0} row" : "{0:N0} rows", result.Rows.Count) + (result.Truncated ? F(" (gekürzt auf {0:N0} – Export liefert alle)", " (cut to {0:N0} – export gives all)", DatabaseSession.MaxRows) : ""));
             }
 
             if (batch.Affected is { } affected)
             {
-                parts.Add($"{affected:N0} Zeilen geändert");
+                parts.Add(F("{0:N0} Zeilen geändert", affected == 1 ? "{0:N0} row changed" : "{0:N0} rows changed", affected));
             }
 
-            _messages.Text = (parts.Count > 0 ? string.Join(" · ", parts) : "Ausgeführt.") + $" · {batch.ElapsedMs.ToString(CultureInfo.CurrentCulture)} ms";
+            _messages.Text = (parts.Count > 0 ? string.Join(" · ", parts) : T("Ausgeführt.", "Done.")) + $" · {batch.ElapsedMs.ToString(CultureInfo.CurrentCulture)} ms";
             if (_session.Engine != DatabaseEngine.MySql && System.Text.RegularExpressions.Regex.IsMatch(sql, @"^\s*(CREATE|ALTER|DROP)\s", System.Text.RegularExpressions.RegexOptions.IgnoreCase) && Database is { } database)
             {
                 _owner.CatalogChanged(database);
@@ -143,15 +143,15 @@ public sealed class QueryDocument : UserControl
 
     private Control ResultPanel(DbResult result, string title, string sql)
     {
-        var copy = Ui.Button("copy", "Als Tabelle kopieren");
+        var copy = Ui.Button("copy", T("Als Tabelle kopieren", "Copy as table"));
         copy.Click += async (_, _) => await Ui.CopyTextAsync(this, ResultGrids.AsTable(result));
         var csv = Ui.Button("download", "CSV …");
-        csv.Click += async (_, _) => await _owner.ExportAsync(Database, sql, "Ergebnis", json: false);
+        csv.Click += async (_, _) => await _owner.ExportAsync(Database, sql, T("Ergebnis", "Result"), json: false);
         var json = Ui.Button("download", "JSON …");
-        json.Click += async (_, _) => await _owner.ExportAsync(Database, sql, "Ergebnis", json: true);
+        json.Click += async (_, _) => await _owner.ExportAsync(Database, sql, T("Ergebnis", "Result"), json: true);
         var head = new DockPanel();
         head.Children.Add(Ui.Docked(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Children = { copy, csv, json } }, Dock.Right));
-        head.Children.Add(Ui.Text($"{title} · {result.Rows.Count:N0} Zeilen", "MatText.SectionTitle"));
+        head.Children.Add(Ui.Text(F("{0} · {1:N0} Zeilen", result.Rows.Count == 1 ? "{0} · {1:N0} row" : "{0} · {1:N0} rows", title, result.Rows.Count), "MatText.SectionTitle"));
         return new StackPanel { Spacing = 6, Children = { head, ResultGrids.For(result, maxHeight: 520) } };
     }
 
@@ -169,20 +169,20 @@ public sealed class QueryDocument : UserControl
             _results.Children.Clear();
             if (plan.Table is { } table)
             {
-                _results.Children.Add(new StackPanel { Spacing = 6, Children = { Ui.Text("Plan", "MatText.SectionTitle"), ResultGrids.For(table, maxHeight: 420) } });
+                _results.Children.Add(new StackPanel { Spacing = 6, Children = { Ui.Text(T("Plan", "Plan"), "MatText.SectionTitle"), ResultGrids.For(table, maxHeight: 420) } });
             }
 
             if (plan.Nodes.Count > 0)
             {
                 var tree = new TreeView { ItemsSource = plan.Nodes.Select(PlanItem).ToList() };
-                _results.Children.Add(new StackPanel { Spacing = 6, Children = { Ui.Text("Plan", "MatText.SectionTitle"), tree } });
+                _results.Children.Add(new StackPanel { Spacing = 6, Children = { Ui.Text(T("Plan", "Plan"), "MatText.SectionTitle"), tree } });
             }
 
             var raw = new SelectableTextBlock { Text = plan.Raw, FontFamily = Mono, TextWrapping = TextWrapping.Wrap };
-            var copy = Ui.Button("copy", "Kopieren");
+            var copy = Ui.Button("copy", T("Kopieren", "Copy"));
             copy.Click += async (_, _) => await Ui.CopyTextAsync(this, plan.Raw);
-            _results.Children.Add(new Expander { Header = "Plan des Servers als Text", Content = new StackPanel { Spacing = 6, Children = { copy, raw } } });
-            _messages.Text = plan.Notes.Count > 0 ? string.Join(" · ", plan.Notes) : "Plan gelesen.";
+            _results.Children.Add(new Expander { Header = T("Plan des Servers als Text", "The server’s plan as text"), Content = new StackPanel { Spacing = 6, Children = { copy, raw } } });
+            _messages.Text = plan.Notes.Count > 0 ? string.Join(" · ", plan.Notes) : T("Plan gelesen.", "Plan read.");
         });
     }
 
@@ -196,12 +196,12 @@ public sealed class QueryDocument : UserControl
 
         if (node.Rows is { } rows)
         {
-            parts.Add($"≈ {rows:N0} Zeilen");
+            parts.Add(F("≈ {0:N0} Zeilen", "≈ {0:N0} rows", rows));
         }
 
         if (node.Cost is { } cost)
         {
-            parts.Add($"Kosten {cost:N1}");
+            parts.Add(F("Kosten {0:N1}", "Cost {0:N1}", cost));
         }
 
         if (node.ActualMs is { } ms)
@@ -220,7 +220,7 @@ public sealed class QueryDocument : UserControl
         var history = QueryHistory.Of(_session.Connection.Id).Take(25).ToList();
         if (history.Count == 0)
         {
-            return [new MenuItem { Header = "Noch keine Abfragen", IsEnabled = false }];
+            return [new MenuItem { Header = T("Noch keine Abfragen", "No queries yet"), IsEnabled = false }];
         }
 
         return history.Select(sql =>
@@ -242,7 +242,7 @@ public sealed class QueryDocument : UserControl
         _running = CancellationTokenSource.CreateLinkedTokenSource(_owner.Token);
         _run.IsEnabled = _plan.IsEnabled = false;
         _cancel.IsEnabled = true;
-        _messages.Text = "Läuft …";
+        _messages.Text = T("Läuft …", "Running …");
         _messages.Use(TextBlock.ForegroundProperty, "Mat.TextMuted");
         try
         {
@@ -250,7 +250,7 @@ public sealed class QueryDocument : UserControl
         }
         catch (OperationCanceledException)
         {
-            _messages.Text = "Abgebrochen.";
+            _messages.Text = T("Abgebrochen.", "Canceled.");
         }
         catch (BusinessException exception)
         {

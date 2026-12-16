@@ -30,15 +30,15 @@ public sealed class FilesView : UserControl, ISessionPanel
 
     private readonly RemoteConnection _connection;
     private readonly TextBox _path = new() { MinWidth = 240 };
-    private readonly DataTable<FileGatewayEntry> _table = new("Dateien");
+    private readonly DataTable<FileGatewayEntry> _table = new(T("Dateien", "Files"));
     private readonly InfoBar _message = new();
     private readonly TextBlock _status = new() { VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
-    private readonly Button _up = Ui.Button("arrow-up", "Hoch");
-    private readonly Button _refresh = Ui.Button("refresh", "Aktualisieren");
-    private readonly Button _new = Ui.Button("plus", "Neu");
-    private readonly Button _upload = Ui.Button("upload", "Hochladen");
-    private readonly Button _download = Ui.Button("download", "Herunterladen");
-    private readonly Button _more = Ui.Button("more-horizontal", "Aktionen");
+    private readonly Button _up = Ui.Button("arrow-up", T("Hoch", "Up"));
+    private readonly Button _refresh = Ui.Button("refresh", T("Aktualisieren", "Refresh"));
+    private readonly Button _new = Ui.Button("plus", T("Neu", "New"));
+    private readonly Button _upload = Ui.Button("upload", T("Hochladen", "Upload"));
+    private readonly Button _download = Ui.Button("download", T("Herunterladen", "Download"));
+    private readonly Button _more = Ui.Button("more-horizontal", T("Aktionen", "Actions"));
     private CancellationTokenSource _work = new();
     private FileSession? _session;
     private string _folder = "/";
@@ -48,7 +48,7 @@ public sealed class FilesView : UserControl, ISessionPanel
     {
         _connection = connection;
         this.Use(BackgroundProperty, "Mat.Surface");
-        AutomationProperties.SetName(_path, "Pfad");
+        AutomationProperties.SetName(_path, T("Pfad", "Path"));
         _path.KeyDown += async (_, e) =>
         {
             if (e.Key == Key.Enter)
@@ -59,17 +59,17 @@ public sealed class FilesView : UserControl, ISessionPanel
         };
         _up.Click += async (_, _) => await NavigateAsync(RemoteFiles.ParentVirtualPath(_folder));
         _refresh.Click += async (_, _) => await NavigateAsync(_folder);
-        _new.Flyout = Menu(("Ordner …", "folder", () => NewAsync(folder: true)), ("Datei …", "file", () => NewAsync(folder: false)));
-        _upload.Flyout = Menu(("Dateien …", "file", UploadFilesAsync), ("Ordner …", "folder", UploadFolderAsync), ("Archiv hochladen und entpacken …", "archive", UploadArchiveAsync));
+        _new.Flyout = Menu((T("Ordner …", "Folder …"), "folder", () => NewAsync(folder: true)), (T("Datei …", "File …"), "file", () => NewAsync(folder: false)));
+        _upload.Flyout = Menu((T("Dateien …", "Files …"), "file", UploadFilesAsync), (T("Ordner …", "Folder …"), "folder", UploadFolderAsync), (T("Archiv hochladen und entpacken …", "Upload and extract archive …"), "archive", UploadArchiveAsync));
         _download.Click += async (_, _) => await DownloadAsync();
         _more.Flyout = new MenuFlyout();
         ((MenuFlyout)_more.Flyout).Opening += (_, _) => ((MenuFlyout)_more.Flyout).ItemsSource = ActionItems();
 
         _table.List.SelectionMode = SelectionMode.Multiple;
-        _table.EmptyText = "Dieser Ordner ist leer.";
-        _table.AddColumn("Name", "3*", entry => NameCell(entry))
-            .AddColumn("Größe", "110", entry => DataTable<FileGatewayEntry>.TextCell(entry.IsDirectory ? "" : Size(entry.Size), "Mat.TextMuted"), alignRight: true)
-            .AddColumn("Geändert", "160", entry => DataTable<FileGatewayEntry>.TextCell(entry.ModifiedAt is { } at ? at.ToLocalTime().ToString("dd.MM.yyyy HH:mm", CultureInfo.CurrentCulture) : "", "Mat.TextMuted"));
+        _table.EmptyText = T("Dieser Ordner ist leer.", "This folder is empty.");
+        _table.AddColumn(T("Name", "Name"), "3*", entry => NameCell(entry))
+            .AddColumn(T("Größe", "Size"), "110", entry => DataTable<FileGatewayEntry>.TextCell(entry.IsDirectory ? "" : Size(entry.Size), "Mat.TextMuted"), alignRight: true)
+            .AddColumn(T("Geändert", "Modified"), "160", entry => DataTable<FileGatewayEntry>.TextCell(entry.ModifiedAt is { } at ? at.ToLocalTime().ToString("g", CultureInfo.CurrentCulture) : "", "Mat.TextMuted"));
         _table.ItemActivated += async (_, entry) => await OpenAsync(entry);
         _table.SelectionChanged += (_, _) => ShowStatus();
         _table.List.ContextRequested += (_, e) =>
@@ -185,8 +185,8 @@ public sealed class FilesView : UserControl, ISessionPanel
         var chosen = Selected();
         var folders = entries.Count(entry => entry.IsDirectory);
         _status.Text = chosen.Count > 0
-            ? $"{chosen.Count} ausgewählt · {Size(chosen.Where(entry => !entry.IsDirectory).Sum(entry => entry.Size ?? 0))}"
-            : $"{folders} Ordner, {entries.Count - folders} Dateien";
+            ? F("{0} ausgewählt · {1}", "{0} selected · {1}", chosen.Count, Size(chosen.Where(entry => !entry.IsDirectory).Sum(entry => entry.Size ?? 0)))
+            : F("{0} Ordner, {1} Dateien", "{0} " + (folders == 1 ? "folder" : "folders") + ", {1} " + (entries.Count - folders == 1 ? "file" : "files"), folders, entries.Count - folders);
     }
 
     private Control NameCell(FileGatewayEntry entry)
@@ -219,17 +219,17 @@ public sealed class FilesView : UserControl, ISessionPanel
         }
 
         var command = OperatingSystem.IsMacOS() ? "Cmd" : "Ctrl";
-        Add("Öffnen", "external", () => one is null ? Task.CompletedTask : OpenAsync(one), one is not null);
-        Add("Herunterladen …", "download", DownloadAsync, chosen.Count > 0);
-        Add("Als ZIP herunterladen …", "archive", DownloadZipAsync, chosen.Count > 0);
+        Add(T("Öffnen", "Open"), "external", () => one is null ? Task.CompletedTask : OpenAsync(one), one is not null);
+        Add(T("Herunterladen …", "Download …"), "download", DownloadAsync, chosen.Count > 0);
+        Add(T("Als ZIP herunterladen …", "Download as ZIP …"), "archive", DownloadZipAsync, chosen.Count > 0);
         items.Add(new Separator());
-        Add("Kopieren", "copy", () => ClipAsync(cut: false), chosen.Count > 0, $"{command}+C");
-        Add("Ausschneiden", "paste", () => ClipAsync(cut: true), chosen.Count > 0, $"{command}+X");
-        Add("Einfügen", "clipboard", PasteAsync, _clipboard is not null, $"{command}+V");
+        Add(T("Kopieren", "Copy"), "copy", () => ClipAsync(cut: false), chosen.Count > 0, $"{command}+C");
+        Add(T("Ausschneiden", "Cut"), "paste", () => ClipAsync(cut: true), chosen.Count > 0, $"{command}+X");
+        Add(T("Einfügen", "Paste"), "clipboard", PasteAsync, _clipboard is not null, $"{command}+V");
         var others = OtherTabs();
         if (others.Count > 0 && chosen.Count > 0)
         {
-            var copyTo = new MenuItem { Header = "Kopieren nach", Icon = new IconLabel { Icon = "copy" } };
+            var copyTo = new MenuItem { Header = T("Kopieren nach", "Copy to"), Icon = new IconLabel { Icon = "copy" } };
             copyTo.ItemsSource = others.Select(other =>
             {
                 var target = new MenuItem { Header = $"{other._connection.Name} › {other._folder}" };
@@ -240,11 +240,11 @@ public sealed class FilesView : UserControl, ISessionPanel
         }
 
         items.Add(new Separator());
-        Add("Umbenennen …", "edit", () => one is null ? Task.CompletedTask : RenameAsync(one), one is not null, "F2");
-        Add("ZIP erstellen …", "archive", ZipIntoAsync, chosen.Count > 0);
-        Add("Hier entpacken", "archive", () => one is null ? Task.CompletedTask : ExtractAsync(one), one is { IsDirectory: false } && FileOperations.IsArchive(one.Name));
+        Add(T("Umbenennen …", "Rename …"), "edit", () => one is null ? Task.CompletedTask : RenameAsync(one), one is not null, "F2");
+        Add(T("ZIP erstellen …", "Create ZIP …"), "archive", ZipIntoAsync, chosen.Count > 0);
+        Add(T("Hier entpacken", "Extract here"), "archive", () => one is null ? Task.CompletedTask : ExtractAsync(one), one is { IsDirectory: false } && FileOperations.IsArchive(one.Name));
         items.Add(new Separator());
-        Add("Löschen …", "trash", DeleteAsync, chosen.Count > 0, "Delete");
+        Add(T("Löschen …", "Delete …"), "trash", DeleteAsync, chosen.Count > 0, "Delete");
         return items;
     }
 
@@ -300,12 +300,12 @@ public sealed class FilesView : UserControl, ISessionPanel
         }
 
         // A file opens with the program of this computer (Matgate's preview in the browser): a copy in the temporary folder.
-        await RunAsync($"„{entry.Name}“ wird geöffnet …", async (session, token) => Ui.OpenExternal(await session.DownloadTemporaryAsync(entry.Path, token)), refresh: false);
+        await RunAsync(F("„{0}“ wird geöffnet …", "Opening “{0}” …", entry.Name), async (session, token) => Ui.OpenExternal(await session.DownloadTemporaryAsync(entry.Path, token)), refresh: false);
     }
 
     private async Task NewAsync(bool folder)
     {
-        var name = await PromptDialog.AskAsync(Ui.WindowOf(this), folder ? "Neuer Ordner" : "Neue Datei", "Name", folder ? "Neuer Ordner" : "Neue Datei.txt", "Anlegen");
+        var name = await PromptDialog.AskAsync(Ui.WindowOf(this), folder ? T("Neuer Ordner", "New folder") : T("Neue Datei", "New file"), T("Name", "Name"), folder ? T("Neuer Ordner", "New folder") : T("Neue Datei.txt", "New file.txt"), T("Anlegen", "Create"));
         if (name is null)
         {
             return;
@@ -321,7 +321,7 @@ public sealed class FilesView : UserControl, ISessionPanel
             return;
         }
 
-        var files = await storage.OpenFilePickerAsync(new FilePickerOpenOptions { Title = "Dateien hochladen", AllowMultiple = true });
+        var files = await storage.OpenFilePickerAsync(new FilePickerOpenOptions { Title = T("Dateien hochladen", "Upload files"), AllowMultiple = true });
         await UploadLocalAsync([.. files.Select(file => file.TryGetLocalPath()).OfType<string>()]);
     }
 
@@ -332,7 +332,7 @@ public sealed class FilesView : UserControl, ISessionPanel
             return;
         }
 
-        var folders = await storage.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = "Ordner hochladen", AllowMultiple = true });
+        var folders = await storage.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = T("Ordner hochladen", "Upload folders"), AllowMultiple = true });
         await UploadLocalAsync([.. folders.Select(folder => folder.TryGetLocalPath()).OfType<string>()]);
     }
 
@@ -345,15 +345,15 @@ public sealed class FilesView : UserControl, ISessionPanel
 
         var files = await storage.OpenFilePickerAsync(new FilePickerOpenOptions
         {
-            Title = "Archiv hochladen und entpacken",
-            FileTypeFilter = [new FilePickerFileType("Archive") { Patterns = ["*.zip", "*.rar", "*.7z", "*.tar", "*.gz", "*.tgz", "*.bz2", "*.xz"] }],
+            Title = T("Archiv hochladen und entpacken", "Upload and extract archive"),
+            FileTypeFilter = [new FilePickerFileType(T("Archive", "Archives")) { Patterns = ["*.zip", "*.rar", "*.7z", "*.tar", "*.gz", "*.tgz", "*.bz2", "*.xz"] }],
         });
         if (files.Count > 0 && files[0].TryGetLocalPath() is { } archive)
         {
-            await RunAsync($"„{Path.GetFileName(archive)}“ wird entpackt …", async (session, token) =>
+            await RunAsync(F("„{0}“ wird entpackt …", "Extracting “{0}” …", Path.GetFileName(archive)), async (session, token) =>
             {
                 var count = await session.UploadAndExtractAsync(_folder, archive, token);
-                Ui.Post(() => _message.Show($"{count} Dateien entpackt.", InfoSeverity.Success));
+                Ui.Post(() => _message.Show(F("{0} Dateien entpackt.", count == 1 ? "{0} file extracted." : "{0} files extracted.", count), InfoSeverity.Success));
             });
         }
     }
@@ -366,7 +366,7 @@ public sealed class FilesView : UserControl, ISessionPanel
             return;
         }
 
-        await RunAsync("Hochladen …", async (session, token) =>
+        await RunAsync(T("Hochladen …", "Uploading …"), async (session, token) =>
         {
             var index = 0;
             foreach (var path in paths)
@@ -375,17 +375,17 @@ public sealed class FilesView : UserControl, ISessionPanel
                 var name = Path.GetFileName(Path.TrimEndingDirectorySeparator(path));
                 if (Directory.Exists(path))
                 {
-                    Progress($"Ordner „{name}“ ({index}/{paths.Count}) …");
+                    Progress(F("Ordner „{0}“ ({1}/{2}) …", "Folder “{0}” ({1}/{2}) …", name, index, paths.Count));
                     await session.UploadFolderAsync(_folder, path, token);
                 }
                 else
                 {
                     var length = new FileInfo(path).Length;
-                    await session.UploadAsync(_folder, path, new Progress<long>(done => Progress($"„{name}“ ({index}/{paths.Count}): {Size(done)} von {Size(length)}")), token);
+                    await session.UploadAsync(_folder, path, new Progress<long>(done => Progress(F("„{0}“ ({1}/{2}): {3} von {4}", "“{0}” ({1}/{2}): {3} of {4}", name, index, paths.Count, Size(done), Size(length)))), token);
                 }
             }
 
-            Ui.Post(() => _message.Show(paths.Count == 1 ? $"„{Path.GetFileName(Path.TrimEndingDirectorySeparator(paths[0]))}“ wurde hochgeladen." : $"{paths.Count} Einträge wurden hochgeladen.", InfoSeverity.Success));
+            Ui.Post(() => _message.Show(paths.Count == 1 ? F("„{0}“ wurde hochgeladen.", "“{0}” was uploaded.", Path.GetFileName(Path.TrimEndingDirectorySeparator(paths[0]))) : F("{0} Einträge wurden hochgeladen.", "{0} items were uploaded.", paths.Count), InfoSeverity.Success));
         });
     }
 
@@ -399,30 +399,30 @@ public sealed class FilesView : UserControl, ISessionPanel
 
         if (chosen is [{ IsDirectory: false } file])
         {
-            var target = await storage.SaveFilePickerAsync(new FilePickerSaveOptions { Title = "Herunterladen", SuggestedFileName = file.Name });
+            var target = await storage.SaveFilePickerAsync(new FilePickerSaveOptions { Title = T("Herunterladen", "Download"), SuggestedFileName = file.Name });
             if (target?.TryGetLocalPath() is { } local)
             {
-                await RunAsync($"„{file.Name}“ wird heruntergeladen …", async (session, token) =>
+                await RunAsync(F("„{0}“ wird heruntergeladen …", "Downloading “{0}” …", file.Name), async (session, token) =>
                 {
-                    await session.DownloadAsync(file.Path, local, new Progress<long>(done => Progress($"„{file.Name}“: {Size(done)} von {Size(file.Size ?? 0)}")), token);
-                    Ui.Post(() => _message.Show($"„{file.Name}“ liegt in {Path.GetDirectoryName(local)}.", InfoSeverity.Success));
+                    await session.DownloadAsync(file.Path, local, new Progress<long>(done => Progress(F("„{0}“: {1} von {2}", "“{0}”: {1} of {2}", file.Name, Size(done), Size(file.Size ?? 0)))), token);
+                    Ui.Post(() => _message.Show(F("„{0}“ liegt in {1}.", "“{0}” is in {1}.", file.Name, Path.GetDirectoryName(local)), InfoSeverity.Success));
                 }, refresh: false);
             }
 
             return;
         }
 
-        var folders = await storage.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = "Herunterladen in" });
+        var folders = await storage.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = T("Herunterladen in", "Download to") });
         if (folders.Count == 0 || folders[0].TryGetLocalPath() is not { } into)
         {
             return;
         }
 
-        await RunAsync("Herunterladen …", async (session, token) =>
+        await RunAsync(T("Herunterladen …", "Downloading …"), async (session, token) =>
         {
             foreach (var entry in chosen)
             {
-                Progress($"„{entry.Name}“ …");
+                Progress(F("„{0}“ …", "“{0}” …", entry.Name));
                 var local = Path.Combine(into, RemoteFiles.SafeFileName(entry.Name));
                 if (entry.IsDirectory)
                 {
@@ -434,7 +434,7 @@ public sealed class FilesView : UserControl, ISessionPanel
                 }
             }
 
-            Ui.Post(() => _message.Show($"{chosen.Count} Einträge liegen in {into}.", InfoSeverity.Success));
+            Ui.Post(() => _message.Show(F("{0} Einträge liegen in {1}.", chosen.Count == 1 ? "{0} item is in {1}." : "{0} items are in {1}.", chosen.Count, into), InfoSeverity.Success));
         }, refresh: false);
     }
 
@@ -446,24 +446,24 @@ public sealed class FilesView : UserControl, ISessionPanel
             return;
         }
 
-        var suggested = (chosen.Count == 1 ? Path.GetFileNameWithoutExtension(chosen[0].Name) : RemoteFiles.FileNameFromPath(_folder) is { Length: > 0 } name ? name : "Dateien") + ".zip";
-        var target = await storage.SaveFilePickerAsync(new FilePickerSaveOptions { Title = "Als ZIP herunterladen", SuggestedFileName = suggested, DefaultExtension = "zip" });
+        var suggested = (chosen.Count == 1 ? Path.GetFileNameWithoutExtension(chosen[0].Name) : RemoteFiles.FileNameFromPath(_folder) is { Length: > 0 } name ? name : T("Dateien", "Files")) + ".zip";
+        var target = await storage.SaveFilePickerAsync(new FilePickerSaveOptions { Title = T("Als ZIP herunterladen", "Download as ZIP"), SuggestedFileName = suggested, DefaultExtension = "zip" });
         if (target?.TryGetLocalPath() is { } local)
         {
-            await RunAsync("ZIP wird erstellt …", async (session, token) =>
+            await RunAsync(T("ZIP wird erstellt …", "Creating ZIP …"), async (session, token) =>
             {
                 await session.DownloadZipAsync([.. chosen.Select(entry => entry.Path)], local, token);
-                Ui.Post(() => _message.Show($"{Path.GetFileName(local)} liegt in {Path.GetDirectoryName(local)}.", InfoSeverity.Success));
+                Ui.Post(() => _message.Show(F("{0} liegt in {1}.", "{0} is in {1}.", Path.GetFileName(local), Path.GetDirectoryName(local)), InfoSeverity.Success));
             }, refresh: false);
         }
     }
 
     private async Task RenameAsync(FileGatewayEntry entry)
     {
-        var name = await PromptDialog.AskAsync(Ui.WindowOf(this), "Umbenennen", "Neuer Name", entry.Name, "Umbenennen");
+        var name = await PromptDialog.AskAsync(Ui.WindowOf(this), T("Umbenennen", "Rename"), T("Neuer Name", "New name"), entry.Name, T("Umbenennen", "Rename"));
         if (name is not null && name != entry.Name)
         {
-            await RunAsync($"„{entry.Name}“ wird umbenannt …", (session, token) => session.RenameAsync(entry.Path, name, token));
+            await RunAsync(F("„{0}“ wird umbenannt …", "Renaming “{0}” …", entry.Name), (session, token) => session.RenameAsync(entry.Path, name, token));
         }
     }
 
@@ -475,35 +475,35 @@ public sealed class FilesView : UserControl, ISessionPanel
             return;
         }
 
-        var what = chosen.Count == 1 ? $"„{chosen[0].Name}“" + (chosen[0].IsDirectory ? " mit allem darin" : "") : $"{chosen.Count} Einträge";
-        if (!await ConfirmDialog.AskAsync(Ui.WindowOf(this), "Löschen?", $"{what} wird auf dem Server gelöscht. Das lässt sich nicht rückgängig machen.", "Löschen", isDestructive: true))
+        var what = chosen.Count == 1 ? F("„{0}“", "“{0}”", chosen[0].Name) + (chosen[0].IsDirectory ? T(" mit allem darin", " with everything in it") : "") : F("{0} Einträge", "{0} items", chosen.Count);
+        if (!await ConfirmDialog.AskAsync(Ui.WindowOf(this), T("Löschen?", "Delete?"), F("{0} wird auf dem Server gelöscht. Das lässt sich nicht rückgängig machen.", "{0} will be deleted on the server. This cannot be undone.", what), T("Löschen", "Delete"), isDestructive: true))
         {
             return;
         }
 
-        await RunAsync("Löschen …", (session, token) => session.DeleteAsync([.. chosen.Select(entry => entry.Path)], token));
+        await RunAsync(T("Löschen …", "Deleting …"), (session, token) => session.DeleteAsync([.. chosen.Select(entry => entry.Path)], token));
     }
 
     private async Task ZipIntoAsync()
     {
         var chosen = Selected();
-        var suggested = chosen.Count == 1 ? Path.GetFileNameWithoutExtension(chosen[0].Name) + ".zip" : "Archiv.zip";
-        var name = await PromptDialog.AskAsync(Ui.WindowOf(this), "ZIP erstellen", "Name des Archivs", suggested, "Erstellen");
+        var suggested = chosen.Count == 1 ? Path.GetFileNameWithoutExtension(chosen[0].Name) + ".zip" : T("Archiv.zip", "Archive.zip");
+        var name = await PromptDialog.AskAsync(Ui.WindowOf(this), T("ZIP erstellen", "Create ZIP"), T("Name des Archivs", "Archive name"), suggested, T("Erstellen", "Create"));
         if (name is not null)
         {
-            await RunAsync("ZIP wird erstellt …", async (session, token) =>
+            await RunAsync(T("ZIP wird erstellt …", "Creating ZIP …"), async (session, token) =>
             {
                 var created = await session.ZipIntoAsync([.. chosen.Select(entry => entry.Path)], _folder, name, token);
-                Ui.Post(() => _message.Show($"„{created}“ wurde erstellt.", InfoSeverity.Success));
+                Ui.Post(() => _message.Show(F("„{0}“ wurde erstellt.", "“{0}” was created.", created), InfoSeverity.Success));
             });
         }
     }
 
     private async Task ExtractAsync(FileGatewayEntry archive) =>
-        await RunAsync($"„{archive.Name}“ wird entpackt …", async (session, token) =>
+        await RunAsync(F("„{0}“ wird entpackt …", "Extracting “{0}” …", archive.Name), async (session, token) =>
         {
             var count = await session.ExtractAsync(archive.Path, _folder, token);
-            Ui.Post(() => _message.Show($"{count} Dateien entpackt.", InfoSeverity.Success));
+            Ui.Post(() => _message.Show(F("{0} Dateien entpackt.", count == 1 ? "{0} file extracted." : "{0} files extracted.", count), InfoSeverity.Success));
         });
 
     // ---- clipboard between file tabs ----
@@ -514,7 +514,9 @@ public sealed class FilesView : UserControl, ISessionPanel
         if (chosen.Count > 0)
         {
             _clipboard = (this, [.. chosen.Select(entry => entry.Path)], cut);
-            _message.Show($"{chosen.Count} Einträge {(cut ? "ausgeschnitten" : "kopiert")} – in einem Ordner (auch eines anderen Datei-Tabs) einfügen.", InfoSeverity.Info);
+            _message.Show(cut
+                ? F("{0} Einträge ausgeschnitten – in einem Ordner (auch eines anderen Datei-Tabs) einfügen.", chosen.Count == 1 ? "{0} item cut – paste it into a folder (also of another file tab)." : "{0} items cut – paste them into a folder (also of another file tab).", chosen.Count)
+                : F("{0} Einträge kopiert – in einem Ordner (auch eines anderen Datei-Tabs) einfügen.", chosen.Count == 1 ? "{0} item copied – paste it into a folder (also of another file tab)." : "{0} items copied – paste them into a folder (also of another file tab).", chosen.Count), InfoSeverity.Info);
         }
 
         return Task.CompletedTask;
@@ -543,12 +545,12 @@ public sealed class FilesView : UserControl, ISessionPanel
             return;
         }
 
-        await target.RunAsync(move ? "Verschieben …" : "Kopieren …", async (_, token) =>
+        await target.RunAsync(move ? T("Verschieben …", "Moving …") : T("Kopieren …", "Copying …"), async (_, token) =>
         {
             var result = await source.CopyToAsync(paths, into, target._folder, move, token);
             Ui.Post(() => target._message.Show(result.Failed.Count == 0
-                ? $"{result.Copied} Dateien {(move ? "verschoben" : "kopiert")}."
-                : $"{result.Copied} Dateien {(move ? "verschoben" : "kopiert")}, nicht geklappt: {string.Join("; ", result.Failed)}",
+                ? (move ? F("{0} Dateien verschoben.", "{0} files moved.", result.Copied) : F("{0} Dateien kopiert.", "{0} files copied.", result.Copied))
+                : (move ? F("{0} Dateien verschoben, nicht geklappt: {1}", "{0} files moved, failed: {1}", result.Copied, string.Join("; ", result.Failed)) : F("{0} Dateien kopiert, nicht geklappt: {1}", "{0} files copied, failed: {1}", result.Copied, string.Join("; ", result.Failed))),
                 result.Failed.Count == 0 ? InfoSeverity.Success : InfoSeverity.Warning));
         });
         if (move && target != this)

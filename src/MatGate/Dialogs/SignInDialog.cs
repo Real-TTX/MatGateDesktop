@@ -21,11 +21,11 @@ public sealed class SignInDialog : Window
     private readonly TextBox _user = new();
     private readonly TextBox _password = new() { PasswordChar = '●' };
     private readonly TextBox _domain = new();
-    private readonly CheckBox _remember = new() { Content = "Passwort in den Zugangsdaten speichern" };
+    private readonly CheckBox _remember = new() { Content = T("Passwort in den Zugangsdaten speichern", "Save the password in the credentials") };
 
     public SignInDialog(string connectionName, string[] need, string userName, string domain, bool failed, bool canRemember)
     {
-        Title = $"Anmelden – {connectionName}";
+        Title = F("Anmelden – {0}", "Sign in – {0}", connectionName);
         Icon = Ui.AppIcon;
         Width = 440;
         SizeToContent = SizeToContent.Height;
@@ -35,14 +35,14 @@ public sealed class SignInDialog : Window
 
         _user.Text = userName;
         _domain.Text = domain;
-        AutomationProperties.SetName(_user, "Benutzername");
-        AutomationProperties.SetName(_password, "Passwort");
-        AutomationProperties.SetName(_domain, "Domäne");
+        AutomationProperties.SetName(_user, T("Benutzername", "User name"));
+        AutomationProperties.SetName(_password, T("Passwort", "Password"));
+        AutomationProperties.SetName(_domain, T("Domäne", "Domain"));
         _remember.IsVisible = canRemember;
 
-        var ok = Ui.Button("login", "Anmelden", "MatButton.Primary");
+        var ok = Ui.Button("login", T("Anmelden", "Sign in"), "MatButton.Primary");
         ok.IsDefault = true;
-        var cancel = Ui.Button("x", "Abbrechen");
+        var cancel = Ui.Button("x", T("Abbrechen", "Cancel"));
         cancel.IsCancel = true;
         ok.Click += (_, _) => Finish(new SignInAnswer(_user.Text ?? "", _password.Text ?? "", _domain.Text ?? "", _remember.IsChecked == true));
         cancel.Click += (_, _) => Finish(null);
@@ -51,24 +51,24 @@ public sealed class SignInDialog : Window
         var info = new InfoBar();
         if (failed)
         {
-            info.Show("Die Anmeldung wurde abgelehnt – bitte prüfe Benutzer und Passwort.", InfoSeverity.Warning);
+            info.Show(T("Die Anmeldung wurde abgelehnt – bitte prüfe Benutzer und Passwort.", "The sign-in was declined – please check the user and password."), InfoSeverity.Warning);
         }
 
         var panel = new StackPanel { Margin = new Thickness(24), Spacing = 4 };
-        panel.Children.Add(new TextBlock { Text = "Anmelden", FontSize = MatTokens.Type.FsXl, FontWeight = FontWeight.SemiBold });
-        panel.Children.Add(new TextBlock { Text = $"{connectionName} möchte wissen, wer sich anmeldet.", TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 10) }.Themed("MatText.Muted"));
+        panel.Children.Add(new TextBlock { Text = T("Anmelden", "Sign in"), FontSize = MatTokens.Type.FsXl, FontWeight = FontWeight.SemiBold });
+        panel.Children.Add(new TextBlock { Text = F("{0} möchte wissen, wer sich anmeldet.", "{0} wants to know who is signing in.", connectionName), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 10) }.Themed("MatText.Muted"));
         panel.Children.Add(info);
         if (need.Contains("username") || userName.Length == 0)
         {
-            panel.Children.Add(new MatFormField { Label = "Benutzername", Content = _user });
+            panel.Children.Add(new MatFormField { Label = T("Benutzername", "User name"), Content = _user });
         }
 
         if (need.Contains("domain"))
         {
-            panel.Children.Add(new MatFormField { Label = "Domäne", Content = _domain, Hint = "Leer bei lokalen Konten" });
+            panel.Children.Add(new MatFormField { Label = T("Domäne", "Domain"), Content = _domain, Hint = T("Leer bei lokalen Konten", "Empty for local accounts") });
         }
 
-        panel.Children.Add(new MatFormField { Label = "Passwort", Content = _password });
+        panel.Children.Add(new MatFormField { Label = T("Passwort", "Password"), Content = _password });
         panel.Children.Add(_remember);
         panel.Children.Add(new ActionBar { Margin = new Thickness(0, 16, 0, 0), Children = { ok, cancel } });
         Content = panel;

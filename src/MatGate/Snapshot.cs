@@ -187,10 +187,10 @@ internal static class Snapshot
                 return;
             }
 
-            run.Progress.Report(new MatSetupReport($"Installiere MatGate nach {ProgramFolder}", MatSetupStepState.Done));
-            run.Progress.Report(new MatSetupReport("Programmdatei kopiert", MatSetupStepState.Done));
-            run.Progress.Report(new MatSetupReport("Startmenü-Eintrag angelegt", MatSetupStepState.Done));
-            run.Progress.Report(new MatSetupReport("Autostart bei der Windows-Anmeldung eingerichtet", MatSetupStepState.Running, 65));
+            run.Progress.Report(new MatSetupReport(F("Installiere MatGate nach {0}", "Installing MatGate to {0}", ProgramFolder), MatSetupStepState.Done));
+            run.Progress.Report(new MatSetupReport(T("Programmdatei kopiert", "Program file copied"), MatSetupStepState.Done));
+            run.Progress.Report(new MatSetupReport(T("Startmenü-Eintrag angelegt", "Start menu entry created"), MatSetupStepState.Done));
+            run.Progress.Report(new MatSetupReport(T("Autostart bei der Windows-Anmeldung eingerichtet", "Start at Windows sign-in set up"), MatSetupStepState.Running, 65));
             await hold.Task;
         });
         window.Show();
@@ -316,7 +316,7 @@ internal static class Snapshot
 
     private static void RenderToast(string folder, string theme, SnapshotReport report)
     {
-        var toast = MatNotification.Show("MatCloud", "Dieses Gerät wurde in der Cloud entfernt – bitte neu anmelden.", isWarning: true);
+        var toast = MatNotification.Show("MatCloud", T("Dieses Gerät wurde in der Cloud entfernt – bitte neu anmelden.", "This device was removed in the cloud – please sign in again."), isWarning: true);
         Settle(toast);
         Save(toast, folder, $"toast-{theme}.png", report);
         toast.Close();
@@ -334,7 +334,7 @@ internal static class Snapshot
             foreach (var running in new[] { false, true })
             {
                 var name = running ? $"tray-icon-{platform}-running.png" : $"tray-icon-{platform}.png";
-                var state = running ? MatState.Custom("2 Sitzungen offen", "--mat-accent", MatStateMark.Dot) : MatState.Running;
+                var state = running ? MatState.Custom(T("2 Sitzungen offen", "2 sessions open"), "--mat-accent", MatStateMark.Dot) : MatState.Running;
                 using var mark = Tray.TrayIcon.Mark(template);
                 File.WriteAllBytes(Path.Combine(folder, name), MatTrayIcons.Png(mark, state, template));
                 report.Written.Add(name);

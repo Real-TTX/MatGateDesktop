@@ -96,7 +96,7 @@ public sealed class LibraryNav : Border
     public ConnectionTree Tree { get; } = new();
 
     /// <summary>"Alle Verbindungen": in the open menu between search and tree, folded the first icon of the rail.</summary>
-    public MatNavItem ConnectionsItem { get; } = new("monitor", "Alle Verbindungen");
+    public MatNavItem ConnectionsItem { get; } = new("monitor", T("Alle Verbindungen", "All connections"));
 
     /// <summary>The sections below the tree, in their order.</summary>
     public AvaloniaList<MatNavItem> Items { get; } = [];

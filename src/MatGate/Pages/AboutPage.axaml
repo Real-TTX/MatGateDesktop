@@ -7,7 +7,7 @@
   <Border Background="{DynamicResource Mat.Surface}">
     <ScrollViewer VerticalScrollBarVisibility="Auto">
       <StackPanel Margin="36,28" MaxWidth="680" HorizontalAlignment="Left" Spacing="18">
-        <TextBlock Text="Über MatGate" Theme="{StaticResource MatText.PageTitle}" />
+        <TextBlock Text="{mat:T 'Über MatGate', 'About MatGate'}" Theme="{StaticResource MatText.PageTitle}" />
         <Border Theme="{StaticResource MatCard}" Padding="24">
           <StackPanel Spacing="18">
             <StackPanel Orientation="Horizontal" Spacing="18">
@@ -16,8 +16,8 @@
                 <TextBlock FontSize="{DynamicResource Mat.FontSize2xl}" FontWeight="SemiBold">
                   <Run Text="Mat" /><Run Text="Gate" Foreground="{DynamicResource Mat.AccentText}" />
                 </TextBlock>
-                <TextBlock Text="MatGate Desktop – für Windows und macOS" FontWeight="SemiBold" />
-                <TextBlock Text="Remote-Verbindungen verwalten – RDP, VNC und SSH" Theme="{StaticResource MatText.Muted}" />
+                <TextBlock Text="{mat:T 'MatGate Desktop – für Windows und macOS', 'MatGate Desktop – for Windows and macOS'}" FontWeight="SemiBold" />
+                <TextBlock Text="{mat:T 'Remote-Verbindungen verwalten – RDP, VNC und SSH', 'Manage remote connections – RDP, VNC and SSH'}" Theme="{StaticResource MatText.Muted}" />
                 <SelectableTextBlock x:Name="VersionText" FontSize="{DynamicResource Mat.FontSizeSm}" />
               </StackPanel>
             </StackPanel>
@@ -30,31 +30,31 @@
                   <TextBlock x:Name="UpdateText" Theme="{StaticResource MatText.Muted}" />
                 </StackPanel>
                 <Button Grid.Column="2" x:Name="UpdateButton" Click="OnUpdateClick" Margin="12,0,0,0" VerticalAlignment="Center">
-                  <controls:IconLabel x:Name="UpdateLabel" Icon="download" Text="Nach Updates suchen …" />
+                  <controls:IconLabel x:Name="UpdateLabel" Icon="download" Text="{mat:T 'Nach Updates suchen …', 'Check for updates …'}" />
                 </Button>
               </Grid>
             </Border>
             <TextBlock TextWrapping="Wrap" LineHeight="21"
-                       Text="MatGate Desktop ist MatGate für Windows und macOS und verwaltet deine Remote-Verbindungen an einem Ort, auch ganz ohne Server: Ordner, Verbindungen (RDP, VNC, SSH) und gespeicherte Zugangsdaten. Remote Desktop und VNC laufen mit der Engine des MatGate-Servers direkt in dieser App, SSH im eigenen Terminal, Dateien (SFTP, FTP, SMB, WebDAV), Websites und Datenbanken (SQL Server, MySQL, PostgreSQL) mit dem Code des MatGate-Servers – alles als Tabs im Hauptfenster. Die MatCloud gleicht die Bibliothek zwischen deinen Geräten ab (Passwörter nie), ein MatGate-Server kann als Gateway dazukommen." />
+                       Text="{mat:T 'MatGate Desktop ist MatGate für Windows und macOS und verwaltet deine Remote-Verbindungen an einem Ort, auch ganz ohne Server: Ordner, Verbindungen (RDP, VNC, SSH) und gespeicherte Zugangsdaten. Remote Desktop und VNC laufen mit der Engine des MatGate-Servers direkt in dieser App, SSH im eigenen Terminal, Dateien (SFTP, FTP, SMB, WebDAV), Websites und Datenbanken (SQL Server, MySQL, PostgreSQL) mit dem Code des MatGate-Servers – alles als Tabs im Hauptfenster. Die MatCloud gleicht die Bibliothek zwischen deinen Geräten ab (Passwörter nie), ein MatGate-Server kann als Gateway dazukommen.', 'MatGate Desktop is MatGate for Windows and macOS and manages your remote connections in one place, even without any server: folders, connections (RDP, VNC, SSH) and saved credentials. Remote Desktop and VNC run with the MatGate server’s engine right in this app, SSH in its own terminal, files (SFTP, FTP, SMB, WebDAV), websites and databases (SQL Server, MySQL, PostgreSQL) with the MatGate server’s code – all as tabs in the main window. MatCloud syncs the library between your devices (never passwords), and a MatGate server can join as a gateway.'}" />
             <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto,Auto">
-              <TextBlock Text="Kanal" Theme="{StaticResource MatText.Muted}" Margin="0,3,24,3" />
+              <TextBlock Text="{mat:T 'Kanal', 'Channel'}" Theme="{StaticResource MatText.Muted}" Margin="0,3,24,3" />
               <TextBlock Grid.Column="1" x:Name="ChannelText" Margin="0,3" />
               <TextBlock Grid.Row="3" Text="Build" Theme="{StaticResource MatText.Muted}" Margin="0,3,24,3" />
               <TextBlock Grid.Row="3" Grid.Column="1" x:Name="BuildText" Margin="0,3" />
               <TextBlock Grid.Row="1" Text="System" Theme="{StaticResource MatText.Muted}" Margin="0,3,24,3" />
               <TextBlock Grid.Row="1" Grid.Column="1" x:Name="SystemText" Margin="0,3" TextWrapping="Wrap" />
-              <TextBlock Grid.Row="2" Text="Daten" Theme="{StaticResource MatText.Muted}" Margin="0,3,24,3" />
+              <TextBlock Grid.Row="2" Text="{mat:T 'Daten', 'Data'}" Theme="{StaticResource MatText.Muted}" Margin="0,3,24,3" />
               <SelectableTextBlock Grid.Row="2" Grid.Column="1" x:Name="DataText" Margin="0,3" TextWrapping="Wrap" />
             </Grid>
-            <TextBlock Text="© Matthias Schmoldt. Gestaltung und Symbole: MatDesign (Symbole: Lucide, ISC-Lizenz). Remote-Engine aus MatGate (Mat.Remote). Avalonia und .NET (MIT)." TextWrapping="Wrap" Theme="{StaticResource MatText.Faint}" />
+            <TextBlock Text="{mat:T '© Matthias Schmoldt. Gestaltung und Symbole: MatDesign (Symbole: Lucide, ISC-Lizenz). Remote-Engine aus MatGate (Mat.Remote). Avalonia und .NET (MIT).', '© Matthias Schmoldt. Design and icons: MatDesign (icons: Lucide, ISC license). Remote engine from MatGate (Mat.Remote). Avalonia and .NET (MIT).'}" TextWrapping="Wrap" Theme="{StaticResource MatText.Faint}" />
           </StackPanel>
         </Border>
         <controls:ActionBar>
           <Button Click="OnGitHubClick">
-            <controls:IconLabel Icon="external" Text="Projekt auf GitHub" />
+            <controls:IconLabel Icon="external" Text="{mat:T 'Projekt auf GitHub', 'Project on GitHub'}" />
           </Button>
           <Button Click="OnBackClick">
-            <controls:IconLabel Icon="back" Text="Zurück" />
+            <controls:IconLabel Icon="back" Text="{mat:T 'Zurück', 'Back'}" />
           </Button>
         </controls:ActionBar>
       </StackPanel>

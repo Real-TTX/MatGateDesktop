@@ -50,7 +50,7 @@ public static class SshKeys
 
         if (!File.Exists(connection.KeyFile))
         {
-            throw new BusinessException($"Die Schlüsseldatei {connection.KeyFile} gibt es nicht.", nameof(RemoteConnection.KeyFile));
+            throw new BusinessException(F("Die Schlüsseldatei {0} gibt es nicht.", "The key file {0} does not exist.", connection.KeyFile), nameof(RemoteConnection.KeyFile));
         }
 
         return File.ReadAllText(connection.KeyFile);
@@ -78,7 +78,7 @@ public static class SshKeys
         }
         catch (Exception exception) when (exception is SshException or IOException or ArgumentException or InvalidOperationException or FormatException)
         {
-            throw new BusinessException($"Der private Schlüssel lässt sich nicht lesen: {exception.Message}", field);
+            throw new BusinessException(F("Der private Schlüssel lässt sich nicht lesen: {0}", "The private key cannot be read: {0}", exception.Message), field);
         }
     }
 
@@ -88,12 +88,12 @@ public static class SshKeys
         var text = key.Replace("\r\n", "\n").Trim();
         if (text.Length > MaxLength)
         {
-            throw new BusinessException("Der Schlüssel ist zu lang.", Field);
+            throw new BusinessException(T("Der Schlüssel ist zu lang.", "The key is too long."), Field);
         }
 
         if (!SshLogin.LooksLikeKey(text))
         {
-            throw new BusinessException("Das ist kein privater Schlüssel. Bitte den ganzen Schlüssel einfügen, mit „-----BEGIN … PRIVATE KEY-----“ (OpenSSH, PEM) oder als PuTTY-Schlüssel (.ppk) – nicht den öffentlichen (.pub).", Field);
+            throw new BusinessException(T("Das ist kein privater Schlüssel. Bitte den ganzen Schlüssel einfügen, mit „-----BEGIN … PRIVATE KEY-----“ (OpenSSH, PEM) oder als PuTTY-Schlüssel (.ppk) – nicht den öffentlichen (.pub).", "That is not a private key. Please paste the whole key, with “-----BEGIN … PRIVATE KEY-----” (OpenSSH, PEM) or as a PuTTY key (.ppk) – not the public one (.pub)."), Field);
         }
 
         NeedsPassphrase(text);

@@ -73,10 +73,10 @@ public partial class MainWindow : MatWindow
         _navConnections = Sidebar.ConnectionsItem;
         _navConnections.Shortcut = $"{command}+1";
         _navConnections.IsCurrent = true;
-        _navCredentials = new MatNavItem("key", "Zugangsdaten", $"{command}+3");
-        _navMatgate = new MatNavItem("server", "MatGate-Server", $"{command}+4");
+        _navCredentials = new MatNavItem("key", T("Zugangsdaten", "Credentials"), $"{command}+3");
+        _navMatgate = new MatNavItem("server", T("MatGate-Server", "MatGate servers"), $"{command}+4");
         _navDesk = new MatNavItem("share", "Desk", $"{command}+5");
-        _navSettings = new MatNavItem("settings", "Einstellungen", $"{command}+,");
+        _navSettings = new MatNavItem("settings", T("Einstellungen", "Settings"), $"{command}+,");
         Sidebar.Items.AddRange([_navCredentials, _navMatgate, _navDesk]);
         Sidebar.Settings = _navSettings;
         Sidebar.Version = AppInfo.Version;
@@ -476,8 +476,8 @@ public partial class MainWindow : MatWindow
     /// <summary>The tab of the page: what the menu shows.</summary>
     private Button PageTab()
     {
-        var tab = new Button { Padding = new Thickness(10, 6), Content = new IconLabel { Icon = "home", Text = "Übersicht" } }.Themed("MatButton.Ghost");
-        AutomationProperties.SetName(tab, "Übersicht");
+        var tab = new Button { Padding = new Thickness(10, 6), Content = new IconLabel { Icon = "home", Text = T("Übersicht", "Overview") } }.Themed("MatButton.Ghost");
+        AutomationProperties.SetName(tab, T("Übersicht", "Overview"));
         tab.Click += (_, _) => ShowPage();
         return tab;
     }
@@ -490,8 +490,8 @@ public partial class MainWindow : MatWindow
     {
         var dot = new Ellipse { Width = 7, Height = 7, VerticalAlignment = VerticalAlignment.Center };
         var close = new Button { Padding = new Thickness(3), Content = new MatIcon { Icon = "x", Size = 12 } }.Themed("MatButton.Icon");
-        AutomationProperties.SetName(close, $"{view.Connection.Name} schließen");
-        ToolTip.SetTip(close, "Sitzung schließen");
+        AutomationProperties.SetName(close, F("{0} schließen", "Close {0}", view.Connection.Name));
+        ToolTip.SetTip(close, T("Sitzung schließen", "Close session"));
         close.Click += async (_, e) =>
         {
             e.Handled = true;
@@ -677,7 +677,7 @@ public partial class MainWindow : MatWindow
             return;
         }
 
-        SessionText.Text = open.Count == 1 ? $"{open[0].Connection.Name} · {open[0].StateText}" : $"{open.Count} Sitzungen offen";
+        SessionText.Text = open.Count == 1 ? $"{open[0].Connection.Name} · {open[0].StateText}" : F("{0} Sitzungen offen", "{0} sessions open", open.Count);
         SessionIcon.Icon = open.Count == 1 ? Protocols.Of(open[0].Connection.Protocol).Icon : "layers";
         ToolTip.SetTip(SessionStatus, string.Join("\n", open.Select(view => $"{view.Connection.Name} – {view.StateText}")));
     }
@@ -732,12 +732,12 @@ public partial class MainWindow : MatWindow
         var status = CloudSyncService.Status;
         (CloudText.Text, var dot) = status.State switch
         {
-            CloudState.Online => ($"Abgeglichen · {cloud.UserName}", "Mat.Success"),
-            CloudState.Syncing => ("Gleiche ab …", "Mat.Accent"),
-            CloudState.Connecting => ("Verbinde …", "Mat.Accent"),
-            CloudState.Offline => ("MatCloud nicht erreichbar", "Mat.Warning"),
-            CloudState.SignedOut => ("Abgemeldet – neu anmelden", "Mat.Danger"),
-            _ => cloud.IsConnected ? ("MatCloud verbunden", "Mat.Success") : ("Mit MatCloud verbinden", (string?)null),
+            CloudState.Online => (F("Abgeglichen · {0}", "Synced · {0}", cloud.UserName), "Mat.Success"),
+            CloudState.Syncing => (T("Gleiche ab …", "Syncing …"), "Mat.Accent"),
+            CloudState.Connecting => (T("Verbinde …", "Connecting …"), "Mat.Accent"),
+            CloudState.Offline => (T("MatCloud nicht erreichbar", "MatCloud not reachable"), "Mat.Warning"),
+            CloudState.SignedOut => (T("Abgemeldet – neu anmelden", "Signed out – sign in again"), "Mat.Danger"),
+            _ => cloud.IsConnected ? (T("MatCloud verbunden", "MatCloud connected"), "Mat.Success") : (T("Mit MatCloud verbinden", "Connect to MatCloud"), (string?)null),
         };
         CloudDot.IsVisible = dot is not null;
         if (dot is not null)
@@ -745,7 +745,7 @@ public partial class MainWindow : MatWindow
             CloudDot.Use(Shape.FillProperty, dot);
         }
 
-        var tip = status.LastSync is { } last ? $"{status.Message} (zuletzt {last.ToLocalTime():HH:mm:ss})" : status.Message;
+        var tip = status.LastSync is { } last ? F("{0} (zuletzt {1:HH:mm:ss})", "{0} (last at {1:T})", status.Message, last.ToLocalTime()) : status.Message;
         ToolTip.SetTip(CloudStatus, IsSidebarCollapsed ? $"{CloudText.Text}\n{tip}" : tip);
         AutomationProperties.SetName(CloudStatus, CloudText.Text);
     }

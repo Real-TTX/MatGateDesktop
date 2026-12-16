@@ -20,7 +20,7 @@ public static class SshLauncher
     {
         if (connection.Protocol != ConnectionProtocol.Ssh)
         {
-            throw new BusinessException("Nur SSH-Verbindungen öffnen ein Terminal.");
+            throw new BusinessException(T("Nur SSH-Verbindungen öffnen ein Terminal.", "Only SSH connections open a terminal."));
         }
 
         var login = SessionTargets.LoginOf(connection);
@@ -58,7 +58,7 @@ public static class SshLauncher
     {
         if (connection.KeyFile.Length > 0 && !File.Exists(connection.KeyFile))
         {
-            throw new BusinessException($"Die Schlüsseldatei {connection.KeyFile} gibt es nicht.", nameof(RemoteConnection.KeyFile));
+            throw new BusinessException(F("Die Schlüsseldatei {0} gibt es nicht.", "The key file {0} does not exist.", connection.KeyFile), nameof(RemoteConnection.KeyFile));
         }
 
         var through = connection.Via == ConnectVia.Matgate ? await MatgateRelay.OpenAsync(connection, cancellationToken) : null;
@@ -101,7 +101,7 @@ public static class SshLauncher
         catch (System.ComponentModel.Win32Exception exception)
         {
             Log.Warning($"SSH terminal could not be started: {exception.Message}");
-            throw new BusinessException("Das Terminal konnte nicht gestartet werden. Ist OpenSSH installiert? (Einstellungen › Sitzungen › Terminal)");
+            throw new BusinessException(T("Das Terminal konnte nicht gestartet werden. Ist OpenSSH installiert? (Einstellungen › Sitzungen › Terminal)", "The terminal could not be started. Is OpenSSH installed? (Settings › Sessions › Terminal)"));
         }
 
         LibraryService.MarkUsed(connection.Id);

@@ -24,10 +24,10 @@ public sealed class ConnectionTree : UserControl
 {
     private const double Indent = 16;
 
-    private readonly TextBox _search = new() { Watermark = "Bibliothek durchsuchen" };
+    private readonly TextBox _search = new() { Watermark = T("Bibliothek durchsuchen", "Search library") };
     private readonly ListBox _list = new() { SelectionMode = SelectionMode.Single };
-    private readonly Button _newConnection = IconButton("plus", "Neue Verbindung");
-    private readonly Button _newFolder = IconButton("folder", "Neuer Ordner");
+    private readonly Button _newConnection = IconButton("plus", T("Neue Verbindung", "New connection"));
+    private readonly Button _newFolder = IconButton("folder", T("Neuer Ordner", "New folder"));
     private readonly TextBlock _empty = new() { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(4, 8), IsVisible = false };
     private readonly HashSet<Guid> _expanded;
     private IReadOnlyList<LibraryTreeRow> _rows = [];
@@ -51,13 +51,13 @@ public sealed class ConnectionTree : UserControl
                 item.ContextMenu = MenuOf(data);
                 AutomationProperties.SetName(item, data switch
                 {
-                    { Matgate: not null } => $"MatGate-Server {data.Name}, {data.Count} Verbindung(en)",
-                    { IsFolder: true } => $"Ordner {data.Name}, {data.Count} Verbindung(en)",
+                    { Matgate: not null } => F("MatGate-Server {0}, {1} Verbindung(en)", data.Count == 1 ? "MatGate server {0}, {1} connection" : "MatGate server {0}, {1} connections", data.Name, data.Count),
+                    { IsFolder: true } => F("Ordner {0}, {1} Verbindung(en)", data.Count == 1 ? "Folder {0}, {1} connection" : "Folder {0}, {1} connections", data.Name, data.Count),
                     _ => data.Name,
                 });
             }
         };
-        AutomationProperties.SetName(_list, "Bibliothek");
+        AutomationProperties.SetName(_list, T("Bibliothek", "Library"));
         _list.Tapped += (_, e) =>
         {
             if (RowAt(e.Source) is not { IsFolder: true } row || _list.ContainerFromIndex(IndexOf(row.Id)) is not ListBoxItem { Content: Control content })
@@ -96,7 +96,7 @@ public sealed class ConnectionTree : UserControl
         _newConnection.Click += (_, _) => Ui.MainOf(this)?.ShowConnectionForm(null, SelectedFolder);
         _newFolder.Click += (_, _) => Ui.MainOf(this)?.ShowFolderForm(null, SelectedFolder);
 
-        var title = Ui.Text("Bibliothek", "MatText.SectionTitle");
+        var title = Ui.Text(T("Bibliothek", "Library"), "MatText.SectionTitle");
         title.VerticalAlignment = VerticalAlignment.Center;
         var head = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto,Auto"), Margin = new Thickness(8, 0, 0, 10) };
         head.Children.Add(title);
@@ -219,7 +219,7 @@ public sealed class ConnectionTree : UserControl
         _newConnection.IsVisible = !locked;
         _newFolder.IsVisible = !locked;
         _empty.IsVisible = _rows.Count == 0;
-        _empty.Text = search.Trim().Length > 0 ? "Nichts gefunden." : "Noch keine Verbindungen. Lege mit + die erste an.";
+        _empty.Text = search.Trim().Length > 0 ? T("Nichts gefunden.", "Nothing found.") : T("Noch keine Verbindungen. Lege mit + die erste an.", "No connections yet. Create the first one with +.");
     }
 
     private void OnChanged(object? sender, EventArgs e) => Ui.Post(Refresh);
@@ -368,57 +368,57 @@ public sealed class ConnectionTree : UserControl
         var items = new List<Control>();
         if (row.Folder is { } folder)
         {
-            items.Add(Item("monitor", "Verbindungen zeigen", () => FolderChosen?.Invoke(this, folder.Id)));
+            items.Add(Item("monitor", T("Verbindungen zeigen", "Show connections"), () => FolderChosen?.Invoke(this, folder.Id)));
             if (!locked)
             {
-                items.Add(Item("plus", "Neue Verbindung hier", () => main()?.ShowConnectionForm(null, folder.Id)));
-                items.Add(Item("folder", "Neuer Unterordner", () => main()?.ShowFolderForm(null, folder.Id)));
+                items.Add(Item("plus", T("Neue Verbindung hier", "New connection here"), () => main()?.ShowConnectionForm(null, folder.Id)));
+                items.Add(Item("folder", T("Neuer Unterordner", "New subfolder"), () => main()?.ShowFolderForm(null, folder.Id)));
                 items.Add(new Separator());
-                items.Add(Item("edit", "Ordner bearbeiten", () => main()?.ShowFolderForm(folder.Id)));
-                items.Add(Item("trash", "Ordner löschen …", async () => await FolderForm.DeleteAsync(this, folder, Show)));
+                items.Add(Item("edit", T("Ordner bearbeiten", "Edit folder"), () => main()?.ShowFolderForm(folder.Id)));
+                items.Add(Item("trash", T("Ordner löschen …", "Delete folder …"), async () => await FolderForm.DeleteAsync(this, folder, Show)));
             }
         }
         else if (row.Connection is { } connection)
         {
-            items.Add(Item("play", "Verbinden", async () => await ConnectAsync(connection)));
+            items.Add(Item("play", T("Verbinden", "Connect"), async () => await ConnectAsync(connection)));
             if (!locked)
             {
-                items.Add(Item("edit", "Bearbeiten", () => main()?.ShowConnectionForm(connection.Id)));
-                items.Add(Item("copy", "Duplizieren", () => Run(() => main()?.ShowConnectionForm(LibraryService.DuplicateConnection(connection.Id).Id))));
-                items.Add(Item("star", connection.IsFavorite ? "Aus den Favoriten nehmen" : "Zu den Favoriten",
+                items.Add(Item("edit", T("Bearbeiten", "Edit"), () => main()?.ShowConnectionForm(connection.Id)));
+                items.Add(Item("copy", T("Duplizieren", "Duplicate"), () => Run(() => main()?.ShowConnectionForm(LibraryService.DuplicateConnection(connection.Id).Id))));
+                items.Add(Item("star", connection.IsFavorite ? T("Aus den Favoriten nehmen", "Remove from favorites") : T("Zu den Favoriten", "Add to favorites"),
                     () => Run(() => LibraryService.SetFavorite(connection.Id, !connection.IsFavorite))));
                 items.Add(new Separator());
-                items.Add(Item("trash", "Löschen …", async () => await ConnectionForm.DeleteAsync(this, connection, Show)));
+                items.Add(Item("trash", T("Löschen …", "Delete …"), async () => await ConnectionForm.DeleteAsync(this, connection, Show)));
             }
         }
 
         else if (row.Matgate is { } account)
         {
-            items.Add(Item("refresh", "Aktualisieren", async () => await RefreshMatgateAsync(account.Id)));
+            items.Add(Item("refresh", T("Aktualisieren", "Refresh"), async () => await RefreshMatgateAsync(account.Id)));
             if (MatgateService.Library(account.Id)?.User is { CanCreate: true })
             {
-                items.Add(Item("plus", "Neu auf dem MatGate-Server …", () => main()?.ShowMatgateConnectionForm(account.Id, null)));
+                items.Add(Item("plus", T("Neu auf dem MatGate-Server …", "New on the MatGate server …"), () => main()?.ShowMatgateConnectionForm(account.Id, null)));
             }
 
             items.Add(new Separator());
-            items.Add(Item("server", "MatGate-Server öffnen", () => main()?.ShowMatgateForm(account.Id)));
+            items.Add(Item("server", T("MatGate-Server öffnen", "Open MatGate server"), () => main()?.ShowMatgateForm(account.Id)));
         }
         else if (row is { MatgateItem: { } item, MatgateAccountId: { } accountId })
         {
-            items.Add(Item(item.IsWatchOnly ? "eye" : "play", item.IsWatchOnly ? "Ansehen" : "Verbinden", async () => await ConnectAsync(accountId, item)));
+            items.Add(Item(item.IsWatchOnly ? "eye" : "play", item.IsWatchOnly ? T("Ansehen", "View") : T("Verbinden", "Connect"), async () => await ConnectAsync(accountId, item)));
             if (item.CanEdit)
             {
-                items.Add(Item("edit", "Auf dem MatGate-Server bearbeiten …", () => main()?.ShowMatgateConnectionForm(accountId, item.Id)));
+                items.Add(Item("edit", T("Auf dem MatGate-Server bearbeiten …", "Edit on the MatGate server …"), () => main()?.ShowMatgateConnectionForm(accountId, item.Id)));
             }
 
             if (!locked && !item.IsWatchOnly && MatgateService.TakenOver(accountId, item.Id) is null)
             {
-                items.Add(Item("download", "In die eigene Bibliothek übernehmen", () => Run(() => MatgateService.TakeOver(accountId, item.Id))));
+                items.Add(Item("download", T("In die eigene Bibliothek übernehmen", "Take over into your own library"), () => Run(() => MatgateService.TakeOver(accountId, item.Id))));
             }
         }
         else if (row.MatgateAccountId is { } folderAccount)
         {
-            items.Add(Item("refresh", "Aktualisieren", async () => await RefreshMatgateAsync(folderAccount)));
+            items.Add(Item("refresh", T("Aktualisieren", "Refresh"), async () => await RefreshMatgateAsync(folderAccount)));
         }
 
         return new ContextMenu { ItemsSource = items };
@@ -500,15 +500,15 @@ public sealed class ConnectionTree : UserControl
             var address = item.Port > 0 ? $"{item.Host}:{item.Port}" : item.Host;
             var how = item switch
             {
-                { IsWatchOnly: true } => "Nur ansehen – als Sitzung auf dem MatGate-Server",
-                { HasStoredLogin: true } => "Der MatGate-Server meldet sich an – die Sitzung läuft dort",
-                _ => "Über den MatGate-Server",
+                { IsWatchOnly: true } => T("Nur ansehen – als Sitzung auf dem MatGate-Server", "View only – as a session on the MatGate server"),
+                { HasStoredLogin: true } => T("Der MatGate-Server meldet sich an – die Sitzung läuft dort", "The MatGate server signs in – the session runs there"),
+                _ => T("Über den MatGate-Server", "Via the MatGate server"),
             };
             ToolTip.SetTip(grid, string.Join("\n", new[] { address, how, item.Notes }.Where(text => text.Length > 0)));
         }
         else if (row.Matgate is { } account)
         {
-            ToolTip.SetTip(grid, $"{account.ServerUrl}\nangemeldet als {(account.DisplayName.Length > 0 ? account.DisplayName : account.UserName)}");
+            ToolTip.SetTip(grid, F("{0}\nangemeldet als {1}", "{0}\nsigned in as {1}", account.ServerUrl, account.DisplayName.Length > 0 ? account.DisplayName : account.UserName));
         }
 
         return grid;

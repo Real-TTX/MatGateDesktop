@@ -38,8 +38,8 @@ public sealed class DesignDocument : UserControl
         _schema = schema;
         _originalName = table;
         _original = original;
-        _name.Text = table ?? "neue_tabelle";
-        AutomationProperties.SetName(_name, "Name der Tabelle");
+        _name.Text = table ?? T("neue_tabelle", "new_table");
+        AutomationProperties.SetName(_name, T("Name der Tabelle", "Table name"));
         foreach (var column in original?.Columns ?? [])
         {
             _columns.Add(new ColumnRow { OriginalName = column.Name, Name = column.Name, Type = column.Type, Nullable = column.Nullable, Default = column.Default ?? "", PrimaryKey = column.PrimaryKey, Identity = column.Identity });
@@ -60,25 +60,25 @@ public sealed class DesignDocument : UserControl
             _columns.Add(new ColumnRow { Name = "id", Type = session.Engine == DatabaseEngine.Postgres ? "integer" : "int", PrimaryKey = true, Identity = true });
         }
 
-        var preview = Ui.Button("code", "Vorschau");
+        var preview = Ui.Button("code", T("Vorschau", "Preview"));
         preview.Click += async (_, _) => await PreviewAsync();
-        var apply = Ui.Button("check", "Anwenden", "MatButton.Primary");
+        var apply = Ui.Button("check", T("Anwenden", "Apply"), "MatButton.Primary");
         apply.Click += async (_, _) => await ApplyAsync();
         var head = new WrapPanel { Orientation = Orientation.Horizontal, ItemSpacing = 8, LineSpacing = 8, Margin = new Thickness(0, 10, 0, 8) };
-        head.Children.AddRange([new MatFormField { Label = "Tabelle", Content = _name }, preview, apply]);
+        head.Children.AddRange([new MatFormField { Label = T("Tabelle", "Table"), Content = _name }, preview, apply]);
 
         var panel = new StackPanel { Spacing = 10 };
         panel.Children.Add(head);
-        panel.Children.Add(Section("Spalten", Grid(_columns,
-            Text<ColumnRow>("Name", nameof(ColumnRow.Name)), Text<ColumnRow>("Typ", nameof(ColumnRow.Type)), Check<ColumnRow>("NULL", nameof(ColumnRow.Nullable)),
-            Text<ColumnRow>("Standard", nameof(ColumnRow.Default)), Check<ColumnRow>("PK", nameof(ColumnRow.PrimaryKey)), Check<ColumnRow>("Identität", nameof(ColumnRow.Identity))),
-            () => _columns.Add(new ColumnRow { Name = $"spalte{_columns.Count + 1}", Type = "varchar(100)", Nullable = true })));
-        panel.Children.Add(Section("Indizes", Grid(_indexes,
-            Text<IndexRow>("Name", nameof(IndexRow.Name)), Text<IndexRow>("Spalten (mit Komma)", nameof(IndexRow.Columns)), Check<IndexRow>("Eindeutig", nameof(IndexRow.Unique))),
+        panel.Children.Add(Section(T("Spalten", "Columns"), Grid(_columns,
+            Text<ColumnRow>(T("Name", "Name"), nameof(ColumnRow.Name)), Text<ColumnRow>(T("Typ", "Type"), nameof(ColumnRow.Type)), Check<ColumnRow>("NULL", nameof(ColumnRow.Nullable)),
+            Text<ColumnRow>(T("Standard", "Default"), nameof(ColumnRow.Default)), Check<ColumnRow>("PK", nameof(ColumnRow.PrimaryKey)), Check<ColumnRow>(T("Identität", "Identity"), nameof(ColumnRow.Identity))),
+            () => _columns.Add(new ColumnRow { Name = T("spalte", "column") + (_columns.Count + 1), Type = "varchar(100)", Nullable = true })));
+        panel.Children.Add(Section(T("Indizes", "Indexes"), Grid(_indexes,
+            Text<IndexRow>(T("Name", "Name"), nameof(IndexRow.Name)), Text<IndexRow>(T("Spalten (mit Komma)", "Columns (comma-separated)"), nameof(IndexRow.Columns)), Check<IndexRow>(T("Eindeutig", "Unique"), nameof(IndexRow.Unique))),
             () => _indexes.Add(new IndexRow { Name = $"ix_{_name.Text}_{_indexes.Count + 1}" })));
-        panel.Children.Add(Section("Fremdschlüssel", Grid(_keys,
-            Text<KeyRow>("Name", nameof(KeyRow.Name)), Text<KeyRow>("Spalten", nameof(KeyRow.Columns)), Text<KeyRow>("Verweist auf (Tabelle)", nameof(KeyRow.ReferencedTable)),
-            Text<KeyRow>("Spalten dort", nameof(KeyRow.ReferencedColumns)), Text<KeyRow>("Beim Löschen", nameof(KeyRow.OnDelete)), Text<KeyRow>("Beim Ändern", nameof(KeyRow.OnUpdate))),
+        panel.Children.Add(Section(T("Fremdschlüssel", "Foreign keys"), Grid(_keys,
+            Text<KeyRow>(T("Name", "Name"), nameof(KeyRow.Name)), Text<KeyRow>(T("Spalten", "Columns"), nameof(KeyRow.Columns)), Text<KeyRow>(T("Verweist auf (Tabelle)", "References (table)"), nameof(KeyRow.ReferencedTable)),
+            Text<KeyRow>(T("Spalten dort", "Referenced columns"), nameof(KeyRow.ReferencedColumns)), Text<KeyRow>(T("Beim Löschen", "On delete"), nameof(KeyRow.OnDelete)), Text<KeyRow>(T("Beim Ändern", "On update"), nameof(KeyRow.OnUpdate))),
             () => _keys.Add(new KeyRow { Name = $"fk_{_name.Text}_{_keys.Count + 1}" })));
         Content = new ScrollViewer { Content = panel };
     }
@@ -98,8 +98,8 @@ public sealed class DesignDocument : UserControl
         try
         {
             var statements = Statements();
-            await Dialogs.ConfirmDialog.ShowMessageAsync(Ui.WindowOf(this), "Diese Anweisungen laufen beim Anwenden",
-                statements.Count == 0 ? "Nichts geändert." : string.Join(Environment.NewLine + Environment.NewLine, statements));
+            await Dialogs.ConfirmDialog.ShowMessageAsync(Ui.WindowOf(this), T("Diese Anweisungen laufen beim Anwenden", "These statements run when you apply"),
+                statements.Count == 0 ? T("Nichts geändert.", "Nothing changed.") : string.Join(Environment.NewLine + Environment.NewLine, statements));
         }
         catch (Exception exception) when (exception is BusinessException or DatabaseException)
         {
@@ -115,12 +115,14 @@ public sealed class DesignDocument : UserControl
             var statements = Statements();
             if (statements.Count == 0)
             {
-                _owner.Show("Nichts geändert.", InfoSeverity.Info);
+                _owner.Show(T("Nichts geändert.", "Nothing changed."), InfoSeverity.Info);
                 return;
             }
 
             await Task.Run(() => _session.ApplyAsync(_database, statements, _owner.Token));
-            _owner.Show($"Die Tabelle „{Design().Name}“ ist {(_originalName is null ? "angelegt" : "geändert")}.", InfoSeverity.Success);
+            _owner.Show(_originalName is null
+                ? F("Die Tabelle „{0}“ ist angelegt.", "The table “{0}” is created.", Design().Name)
+                : F("Die Tabelle „{0}“ ist geändert.", "The table “{0}” is changed.", Design().Name), InfoSeverity.Success);
             _owner.CatalogChanged(_database);
         }
         catch (Exception exception) when (exception is BusinessException or DatabaseException)
@@ -131,9 +133,9 @@ public sealed class DesignDocument : UserControl
 
     private static Control Section(string title, DataGrid grid, Action add)
     {
-        var plus = Ui.Button("plus", "Hinzufügen");
+        var plus = Ui.Button("plus", T("Hinzufügen", "Add"));
         plus.Click += (_, _) => add();
-        var minus = Ui.Button("trash", "Entfernen");
+        var minus = Ui.Button("trash", T("Entfernen", "Remove"));
         minus.Click += (_, _) =>
         {
             if (grid.ItemsSource is System.Collections.IList list)

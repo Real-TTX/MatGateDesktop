@@ -20,7 +20,7 @@
       <mat:MatTitleBar.Center>
         <!-- The open sessions: always in sight (a click brings the first one to the front) -->
         <Button x:Name="SessionStatus" Theme="{StaticResource MatButton.Ghost}" IsVisible="False" HorizontalAlignment="Center"
-                AutomationProperties.Name="Offene Sitzungen">
+                AutomationProperties.Name="{mat:T 'Offene Sitzungen', 'Open sessions'}">
           <StackPanel Orientation="Horizontal" Spacing="10">
             <mat:MatIcon x:Name="SessionIcon" Icon="monitor" Size="16" VerticalAlignment="Center" />
             <TextBlock x:Name="SessionText" VerticalAlignment="Center" MaxWidth="460" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource Mat.Text}" />
@@ -34,7 +34,7 @@
       <controls:LibraryNav x:Name="Sidebar" AppName="MatGate" />
       <GridSplitter Grid.Column="0" x:Name="TreeSplitter" Width="5" HorizontalAlignment="Right" Background="Transparent" ResizeDirection="Columns"
                     ResizeBehavior="CurrentAndNext" Cursor="SizeWestEast"
-                    AutomationProperties.Name="Breite des Menüs" />
+                    AutomationProperties.Name="{mat:T 'Breite des Menüs', 'Width of the menu'}" />
       <!-- Right of the menu: the tabs of the open sessions above (only while there are some; the first tab is the page) and the page or a session -->
       <DockPanel Grid.Column="1">
         <Border DockPanel.Dock="Top" x:Name="TabStrip" IsVisible="False" BorderThickness="0,0,0,1"

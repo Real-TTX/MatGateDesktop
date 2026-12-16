@@ -40,8 +40,8 @@ public sealed partial class SessionView
     private readonly Border _fullBar = new();
     private readonly Border _handle = new();
     private readonly Button _barMenu = new() { VerticalAlignment = VerticalAlignment.Stretch, Padding = new Thickness(10, 0) };
-    private readonly MenuItem _alwaysItem = new() { Header = "Leiste immer zeigen", ToggleType = MenuItemToggleType.CheckBox };
-    private readonly MenuItem _soundItem = new() { Header = "Ton", ToggleType = MenuItemToggleType.CheckBox };
+    private readonly MenuItem _alwaysItem = new() { Header = T("Leiste immer zeigen", "Always show the bar"), ToggleType = MenuItemToggleType.CheckBox };
+    private readonly MenuItem _soundItem = new() { Header = T("Ton", "Sound"), ToggleType = MenuItemToggleType.CheckBox };
     private readonly DispatcherTimer _hideBar = new() { Interval = TimeSpan.FromSeconds(1) };
     private readonly DispatcherTimer _revealBar = new() { Interval = RevealDelay };
     private bool _isFullScreen;
@@ -128,8 +128,8 @@ public sealed partial class SessionView
         // Left: the menu, then the state, name and way; right of a line the window's buttons.
         _barMenu.Themed("MatButton.Ghost");
         _barMenu.Content = new IconLabel { Icon = "menu" };
-        AutomationProperties.SetName(_barMenu, "Menü der Sitzung");
-        ToolTip.SetTip(_barMenu, "Menü");
+        AutomationProperties.SetName(_barMenu, T("Menü der Sitzung", "Session menu"));
+        ToolTip.SetTip(_barMenu, T("Menü", "Menu"));
         _barMenu.Flyout = BuildBarMenu();
 
         var dot = new Avalonia.Controls.Shapes.Ellipse { Width = 8, Height = 8, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 0, 0) };
@@ -137,14 +137,14 @@ public sealed partial class SessionView
         StateChanged += (_, _) => dot.Use(Avalonia.Controls.Shapes.Shape.FillProperty, _isConnected ? "Mat.Success" : "Mat.TextFaint");
         var title = new TextBlock { Text = _connection.Name, VerticalAlignment = VerticalAlignment.Center, FontWeight = FontWeight.SemiBold, MaxWidth = 260, TextTrimming = TextTrimming.CharacterEllipsis };
         title.Use(TextBlock.ForegroundProperty, "Mat.Text");
-        var route = new TextBlock { Text = IsDesk ? "Desk" : _connection.Via == ConnectVia.Direct ? "Direkt" : _connection.SessionOnMatgate ? "Sitzung auf MatGate-Server" : "Über MatGate-Server", VerticalAlignment = VerticalAlignment.Center, FontSize = 12 };
+        var route = new TextBlock { Text = IsDesk ? "Desk" : _connection.Via == ConnectVia.Direct ? T("Direkt", "Direct") : _connection.SessionOnMatgate ? T("Sitzung auf MatGate-Server", "Session on MatGate server") : T("Über MatGate-Server", "Via MatGate server"), VerticalAlignment = VerticalAlignment.Center, FontSize = 12 };
         route.Use(TextBlock.ForegroundProperty, "Mat.TextMuted");
         ToolTip.SetTip(route, RouteText());
         _fullRoute = IsDesk ? route : null;
 
-        var minimize = WindowButton("minus", "Minimieren", () => MinimizeRequested?.Invoke(this, EventArgs.Empty));
-        var leave = WindowButton("zoom-out", "Vollbild beenden", ToggleFullScreen);
-        var disconnect = WindowButton("x", "Trennen", () => Stop("Getrennt."));
+        var minimize = WindowButton("minus", T("Minimieren", "Minimize"), () => MinimizeRequested?.Invoke(this, EventArgs.Empty));
+        var leave = WindowButton("zoom-out", T("Vollbild beenden", "Exit full screen"), ToggleFullScreen);
+        var disconnect = WindowButton("x", T("Trennen", "Disconnect"), () => Stop(T("Getrennt.", "Disconnected.")));
 
         var separator = new Border { Width = 1, Margin = new Thickness(10, 8, 4, 8) }.Use(Border.BackgroundProperty, "Mat.Border");
         _fullBar.Child = new StackPanel
@@ -164,7 +164,7 @@ public sealed partial class SessionView
         _fullBar.Use(Border.BackgroundProperty, "Mat.Surface");
         _fullBar.Use(Border.BorderBrushProperty, "Mat.Border");
         _fullBar.IsVisible = false;
-        AutomationProperties.SetName(_fullBar, "Leiste der Sitzung");
+        AutomationProperties.SetName(_fullBar, T("Leiste der Sitzung", "Session bar"));
 
         // What happens on the bar stays there: no pointer goes on to the remote desktop.
         _fullBar.PointerPressed += (_, e) => e.Handled = true;
@@ -203,8 +203,8 @@ public sealed partial class SessionView
         _handle.HorizontalAlignment = HorizontalAlignment.Center;
         _handle.VerticalAlignment = VerticalAlignment.Top;
         _handle.IsVisible = false;
-        ToolTip.SetTip(_handle, "Leiste einblenden");
-        AutomationProperties.SetName(_handle, "Leiste einblenden");
+        ToolTip.SetTip(_handle, T("Leiste einblenden", "Show the bar"));
+        AutomationProperties.SetName(_handle, T("Leiste einblenden", "Show the bar"));
         _handle.PointerEntered += (_, _) => ShowFullBar();
         _handle.PointerPressed += (_, e) =>
         {
@@ -222,13 +222,13 @@ public sealed partial class SessionView
     private MenuFlyout BuildBarMenu()
     {
         var menu = new MenuFlyout { Placement = PlacementMode.BottomEdgeAlignedLeft };
-        var information = new MenuItem { Header = "Verbindungsinformationen", Icon = new IconLabel { Icon = "activity" } };
+        var information = new MenuItem { Header = T("Verbindungsinformationen", "Connection information"), Icon = new IconLabel { Icon = "activity" } };
         information.Click += (_, _) => ShowFromBar(_status.Flyout);
         menu.Items.Add(information);
 
         if (IsScreenKind && !IsDesk)
         {
-            var display = new MenuItem { Header = "Anzeige …", Icon = new IconLabel { Icon = "sliders" } };
+            var display = new MenuItem { Header = T("Anzeige …", "Display…"), Icon = new IconLabel { Icon = "sliders" } };
             display.Click += (_, _) => ShowFromBar(_display.Flyout);
             menu.Items.Add(display);
         }
@@ -247,7 +247,7 @@ public sealed partial class SessionView
 
         if (_connection.Protocol is ConnectionProtocol.Rdp or ConnectionProtocol.Desk)
         {
-            var secureAttention = new MenuItem { Header = "Strg+Alt+Entf senden", Icon = new IconLabel { Icon = "keyboard" } };
+            var secureAttention = new MenuItem { Header = T("Strg+Alt+Entf senden", "Send Ctrl+Alt+Del"), Icon = new IconLabel { Icon = "keyboard" } };
             secureAttention.Click += (_, _) =>
             {
                 _backend?.SecureAttention();

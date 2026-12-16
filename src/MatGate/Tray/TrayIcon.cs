@@ -51,7 +51,7 @@ internal sealed class TrayIcon : IDisposable
         {
             var open = SessionHub.OpenSessions.Count;
             return open > 0
-                ? MatState.Custom(open == 1 ? "1 Sitzung offen" : $"{open} Sitzungen offen", "--mat-accent", MatStateMark.Dot)
+                ? MatState.Custom(open == 1 ? T("1 Sitzung offen", "1 session open") : F("{0} Sitzungen offen", "{0} sessions open", open), "--mat-accent", MatStateMark.Dot)
                 : MatState.Running;
         }
     }
@@ -103,7 +103,7 @@ internal sealed class TrayIcon : IDisposable
     private void Update()
     {
         _menu.State = State;
-        _menu.TooltipText = "Remote-Verbindungen";
+        _menu.TooltipText = T("Remote-Verbindungen", "Remote connections");
         _menu.InstallUpdate = _updateAvailable ? () => _app.ShowMainWindow(window => window.ShowSettings(Pages.SettingsPage.UpdatesTab)) : null;
         _menu.ClearOwn();
 
@@ -111,10 +111,10 @@ internal sealed class TrayIcon : IDisposable
             .OrderBy(connection => connection.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
         var recent = LibraryService.Recent(ConnectionsInMenu).Where(connection => !connection.IsFavorite).ToList();
         var entries = favorites.Concat(recent).Take(ConnectionsInMenu).ToList();
-        _menu.AddOwn("Verbinden", null, enabled: false);
+        _menu.AddOwn(T("Verbinden", "Connect"), null, enabled: false);
         if (entries.Count == 0)
         {
-            _menu.AddOwn("   Noch keine Favoriten oder zuletzt verwendeten", null, enabled: false);
+            _menu.AddOwn(T("   Noch keine Favoriten oder zuletzt verwendeten", "   No favorites or recent connections yet"), null, enabled: false);
         }
 
         foreach (var connection in entries)
@@ -124,9 +124,9 @@ internal sealed class TrayIcon : IDisposable
             _menu.AddOwn($"   {MenuName(connection.Name)} ({protocol})", () => _ = ConnectAsync(id));
         }
 
-        _menu.AddOwn("   Alle Verbindungen …", () => _app.ShowMainWindow(window => window.ShowConnections()));
+        _menu.AddOwn(T("   Alle Verbindungen …", "   All connections …"), () => _app.ShowMainWindow(window => window.ShowConnections()));
         _menu.AddOwnSeparator();
-        _menu.AddOwn("Neue Verbindung …", () => _app.ShowMainWindow(window => window.ShowConnectionForm(null)), enabled: !AccessPolicy.IsConfigurationLocked);
+        _menu.AddOwn(T("Neue Verbindung …", "New connection …"), () => _app.ShowMainWindow(window => window.ShowConnectionForm(null)), enabled: !AccessPolicy.IsConfigurationLocked);
     }
 
     private async Task ConnectAsync(Guid connectionId)
