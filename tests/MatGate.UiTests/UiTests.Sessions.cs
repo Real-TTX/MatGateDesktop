@@ -446,6 +446,74 @@ public sealed partial class UiTests
     }
 
     [AvaloniaFact]
+    public void Kept_out_of_the_local_network_by_macOS_the_session_says_so_and_connects_once_allowed()
+    {
+        using var data = new TestData();
+        SettingsService.Update(settings => settings with { ConfirmCloseSession = false });
+        var mainWindow = Open();
+        var allowed = false;
+        var opened = new List<string>();
+        LocalNetworkAccess.IsSubjectForTests = () => true;
+        LocalNetworkAccess.SendForTests = _ => Volatile.Read(ref allowed);
+        SessionView.LocalNetworkPoll = TimeSpan.FromMilliseconds(50);
+        Ui.OpenExternalForTests = opened.Add;
+        try
+        {
+            // 192.168.255.254 port 1: once let through, the engine finds nobody there - which shows that the session went on by itself.
+            var credential = CredentialService.Save(new StoredCredential { Name = "Test", UserName = "demo" }, "demo-only-pw");
+            var window = SessionWindow.Show(new RemoteConnection { Name = "PC", Protocol = ConnectionProtocol.Rdp, Host = "192.168.255.254", Port = 1, CredentialId = credential.Id });
+            var view = window.View;
+            for (var until = DateTime.UtcNow.AddSeconds(15); DateTime.UtcNow < until && !view.LocalNetworkSettingsButton.IsVisible;)
+            {
+                Settle(window);
+            }
+
+            Assert.True(view.LocalNetworkSettingsButton.IsVisible);
+            Assert.False(view.ReconnectButton.IsVisible);
+            Assert.Contains("Lokales Netzwerk", view.MessageText);
+            Assert.Contains(view.LocalNetworkSettingsButton, view.MessageCard.GetLogicalDescendants());
+            Save(window, "session-local-network");
+            view.LocalNetworkSettingsButton.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Avalonia.Controls.Button.ClickEvent));
+            Assert.Equal([SessionView.LocalNetworkSettingsUrl], opened);
+
+            Volatile.Write(ref allowed, true);
+            for (var until = DateTime.UtcNow.AddSeconds(30); DateTime.UtcNow < until && !view.ReconnectButton.IsVisible;)
+            {
+                Settle(window);
+            }
+
+            Assert.False(view.LocalNetworkSettingsButton.IsVisible);
+            Assert.True(view.ReconnectButton.IsVisible);
+            Assert.DoesNotContain("Lokales Netzwerk", view.MessageText);
+            window.Close();
+
+            // Not allowed in time: the session ends with the way to the setting and "Neu verbinden".
+            Volatile.Write(ref allowed, false);
+            SessionView.LocalNetworkWait = TimeSpan.FromMilliseconds(300);
+            window = SessionWindow.Show(new RemoteConnection { Name = "PC", Protocol = ConnectionProtocol.Rdp, Host = "192.168.255.254", Port = 1, CredentialId = credential.Id });
+            view = window.View;
+            for (var until = DateTime.UtcNow.AddSeconds(15); DateTime.UtcNow < until && !view.ReconnectButton.IsVisible;)
+            {
+                Settle(window);
+            }
+
+            Assert.True(view.ReconnectButton.IsVisible);
+            Assert.True(view.LocalNetworkSettingsButton.IsVisible);
+            Assert.Contains("„Neu verbinden“", view.MessageText);
+            window.Close();
+        }
+        finally
+        {
+            LocalNetworkAccess.IsSubjectForTests = null;
+            LocalNetworkAccess.SendForTests = null;
+            SessionView.LocalNetworkPoll = TimeSpan.FromSeconds(1.5);
+            SessionView.LocalNetworkWait = TimeSpan.FromMinutes(3);
+            Ui.OpenExternalForTests = null;
+            mainWindow.Close();
+        }
+    }
+
+    [AvaloniaFact]
     public void Input_goes_to_the_engine_with_numbers_it_can_read()
     {
         // The engine reads JSON numbers as a browser sends them; a whole number put in from C# would read as 0 (keys and mouse lost).
