@@ -16,8 +16,8 @@ name: desktop
 #   dev  (push or manual run) : rolling pre-release "nightly-channel" (OTA feed of nightly builds)
 # The update manifest matgate-update.json (UpdateService, MatLauncher: catalog entry "matgate") names MatGateSetup.exe for
 # win-x64 and MatGate-macOS-<arch>.zip for osx-<arch>, plus the install options ("installer", src/MatGate.Core/installer.json).
-# "publish" needs a green Windows job; when GitHub has no macOS runner the release goes out for Windows and the manifest names only
-# the macOS packages that were built.
+# "publish" needs a green Windows AND a green macOS job: a release always has the packages of both. When the macOS job (Mac mini)
+# fails or never runs, nothing is published until the run is repeated ("Re-run failed jobs").
 
 on:
   push:
@@ -202,7 +202,6 @@ jobs:
 
   publish:
     needs: [version, windows, macos]
-    if: always() && needs.windows.result == 'success'
     runs-on: ubuntu-latest
     steps:
       # installer.json: the install options (SETUP-08) go into the manifest as "installer" (MatLauncher, ThixInstall)
@@ -218,13 +217,12 @@ jobs:
           path: artifacts
 
       - uses: actions/download-artifact@v4
-        if: needs.macos.result == 'success'
         with:
           name: macos
           path: artifacts
 
       # The manifest the installed application reads for its update check (UpdateService) and MatLauncher for installing:
-      # "setup"/"sha256" for Windows, "packages" for each platform that was built, "installer" what the setup offers (SETUP-08).
+      # "setup"/"sha256" for Windows, "packages" for each platform, "installer" what the setup offers (SETUP-08).
       - name: Write update manifest
         shell: bash
         run: |
@@ -233,9 +231,7 @@ jobs:
           sha() { sha256sum "$1" | cut -d' ' -f1; }
           packages="\"win-x64\": { \"file\": \"MatGateSetup.exe\", \"sha256\": \"$(sha MatGateSetup.exe)\" }"
           for arch in arm64 x64; do
-            if [ -f "MatGate-macOS-${arch}.zip" ]; then
-              packages="${packages}, \"osx-${arch}\": { \"file\": \"MatGate-macOS-${arch}.zip\", \"sha256\": \"$(sha "MatGate-macOS-${arch}.zip")\" }"
-            fi
+            packages="${packages}, \"osx-${arch}\": { \"file\": \"MatGate-macOS-${arch}.zip\", \"sha256\": \"$(sha "MatGate-macOS-${arch}.zip")\" }"
           done
           cat > matgate-update.json <<JSON
           {
@@ -280,7 +276,6 @@ jobs:
             gh release create "$tag" --target "$GITHUB_SHA" --title "$title" $prerelease \
               --notes "Neuester Build des Kanals ${channel}. Windows: MatGateSetup.exe installiert oder aktualisiert MatGate. macOS: MatGate-macOS-arm64.dmg (Apple Silicon) bzw. -x64.dmg (Intel) öffnen und MatGate in „Programme“ ziehen. Installierte Versionen aktualisieren sich von hier aus selbst."
           fi
-          shopt -s nullglob
           gh release upload "$tag" artifacts/MatGateSetup.exe artifacts/MatGate-macOS-*.zip artifacts/MatGate-macOS-*.dmg --clobber
           gh release upload "$tag" artifacts/matgate-update.json artifacts/thixgate-update.json --clobber
           gh release edit "$tag" --title "$title – $version"
@@ -299,9 +294,7 @@ jobs:
           files=("MatGateSetup-${version}.exe")
           cp MatGateSetup.exe "MatGateSetup-${version}.exe"
           for arch in arm64 x64; do
-            if [ -f "MatGate-macOS-${arch}.dmg" ]; then
-              cp "MatGate-macOS-${arch}.dmg" "MatGate-${version}-macOS-${arch}.dmg"
-              files+=("MatGate-${version}-macOS-${arch}.dmg")
-            fi
+            cp "MatGate-macOS-${arch}.dmg" "MatGate-${version}-macOS-${arch}.dmg"
+            files+=("MatGate-${version}-macOS-${arch}.dmg")
           done
           gh release create "v${version}" --target "$GITHUB_SHA" --title "MatGate ${version}" --generate-notes "${files[@]}"

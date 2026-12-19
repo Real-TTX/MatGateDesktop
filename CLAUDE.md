@@ -188,5 +188,5 @@ tests/MatGate.UiTests  the UI headless, the end-to-end sessions (opt-in)
   names (also not in branch names), no "generated with" lines.**
 - `.github/workflows/desktop.yml` (every branch; publishing only main/dev): checkout with submodules; Windows (`dotnet test`, publish
   win-x64 single file, self test, `MatGateSetup.exe`), macOS (test, publish osx-arm64/osx-x64, `scripts/package-macos.sh`), publish
-  (manifest `matgate-update.json` with the packages that were built; rolling releases `release-channel` / `nightly-channel`; main also
-  `v<version>`). `publish` needs only a green Windows job.
+  (manifest `matgate-update.json` with the packages of both systems; rolling releases `release-channel` / `nightly-channel`; main also
+  `v<version>`). `publish` needs a green Windows and a green macOS job (no release without the macOS packages).
