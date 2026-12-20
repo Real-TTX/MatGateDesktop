@@ -114,15 +114,26 @@ public partial class App : Application
     /// </summary>
     private void EndProcess(int exitCode) => Dispatcher.UIThread.Post(() => _desktop?.Shutdown(exitCode));
 
-    /// <summary>Keeps the libraries of the signed-in Matgate accounts current: at the start and every five minutes.</summary>
+    /// <summary>
+    /// Keeps the servers current: at the start the part a server of an earlier version was missing is added (ServerSources.CompleteAsync), the libraries of the
+    /// signed-in MatGate servers are read at the start and every five minutes, the waiting queues of the desk servers every half minute (the numbers of the menu).
+    /// </summary>
     private static async Task KeepMatgateLibrariesAsync(CancellationToken cancellationToken)
     {
         try
         {
+            await Task.Run(() => ServerSources.CompleteAsync(cancellationToken), cancellationToken);
+            var libraries = DateTimeOffset.MinValue;
             while (!cancellationToken.IsCancellationRequested)
             {
-                await Task.Run(() => MatgateService.RefreshAllAsync(cancellationToken), cancellationToken);
-                await Task.Delay(TimeSpan.FromMinutes(5), cancellationToken);
+                if (DateTimeOffset.UtcNow - libraries >= TimeSpan.FromMinutes(5))
+                {
+                    libraries = DateTimeOffset.UtcNow;
+                    await Task.Run(() => MatgateService.RefreshAllAsync(cancellationToken), cancellationToken);
+                }
+
+                await Task.Run(() => ServerSources.RefreshQueuesAsync(cancellationToken), cancellationToken);
+                await Task.Delay(TimeSpan.FromSeconds(30), cancellationToken);
             }
         }
         catch (OperationCanceledException)

@@ -33,6 +33,8 @@ public static class SampleData
     public static readonly Guid DeskAccountId = Guid.Parse("6f1c2a10-0000-4000-8000-000000000051");
     public static readonly Guid DeskDeviceId = Guid.Parse("6f1c2a10-0000-4000-8000-000000000052");
     public static readonly Guid KasseHamburgId = Guid.Parse("6f1c2a10-0000-4000-8000-000000000053");
+    public static readonly Guid MatgateDeskAccountId = Guid.Parse("6f1c2a10-0000-4000-8000-000000000054");
+    public static readonly Guid MatgateDeskDeviceId = Guid.Parse("6f1c2a10-0000-4000-8000-000000000055");
 
     /// <summary>Writes the sample library (the data folder must be a fresh one).</summary>
     public static void Create()
@@ -41,7 +43,7 @@ public static class SampleData
         MatgateService.Save(new MatgateAccount { Id = MatgateAccountId, Name = "MatGate Büro", ServerUrl = "https://matgate.example.com", UserName = "anna" });
         SettingsService.UpdateMatgateAccounts(list => [.. list.Select(account => account with
         {
-            LastChecked = now.AddHours(-2), LastVersion = "0.60.0", DeviceId = MatgateDeviceId, DisplayName = "Anna Schmidt", LibraryFetched = now.AddMinutes(-4),
+            LastChecked = now.AddHours(-2), LastVersion = "0.84.0", DeviceId = MatgateDeviceId, DisplayName = "Anna Schmidt", LibraryFetched = now.AddMinutes(-4),
         })]);
         MatgateStore.Write(MatgateAccountId, new MatgateLibrary
         {
@@ -114,17 +116,29 @@ public static class SampleData
         LibraryService.Raise(syncToo: false);
     }
 
-    /// <summary>A desk server (signed in) and a computer on it besides: the connection type "Desk" (the snapshots; the tests count the connections of <see cref="Create"/>).</summary>
+    /// <summary>
+    /// The desk side besides (the snapshots; the tests count the connections of <see cref="Create"/>): a MatDesk "Support Büro" (signed in), the desk part of the
+    /// MatGate server of <see cref="Create"/> (signed in - one server in the menu with both), and a Desk connection "Kasse Hamburg". <see cref="DeskServer"/> answers
+    /// for both servers (the tokens are the sample ones, in the test store of the tokens).
+    /// </summary>
     public static void CreateDesk()
     {
         var now = AppClock.UtcNow;
+        var features = (IReadOnlyList<string>)[.. Mat.Remote.Contracts.Desk.DeskApi.Features, Mat.Remote.Contracts.Desk.DeskApi.FeatureUnattended, Mat.Remote.Contracts.Desk.DeskApi.FeatureComputers, Mat.Remote.Contracts.Desk.DeskApi.FeatureInvites];
         SettingsService.UpdateDeskAccounts(list =>
         [
             .. list,
             new DeskAccount
             {
-                Id = DeskAccountId, Name = "Support Büro", ServerUrl = "https://desk.example.com", Kind = "matgate", Version = "0.71.0", Features = Mat.Remote.Contracts.Desk.DeskApi.Features, LastChecked = now.AddHours(-1),
+                Id = DeskAccountId, Name = "Support Büro", ServerUrl = "https://desk.example.com", Kind = "matdesk", Version = "0.10.0", Features = features, LastChecked = now.AddHours(-1),
                 UserName = "anna", DisplayName = "Anna Schmidt", DeviceId = DeskDeviceId,
+                ProtectedToken = TokenStore.Save(DeskAccountId.ToString("D"), DeskServer.Token, SecretKind.Desk),
+            },
+            new DeskAccount
+            {
+                Id = MatgateDeskAccountId, Name = "MatGate Büro", ServerUrl = "https://matgate.example.com", Kind = "matgate", Version = "0.84.0", Features = Mat.Remote.Contracts.Desk.DeskApi.Features, LastChecked = now.AddHours(-2),
+                UserName = "anna", DisplayName = "Anna Schmidt", DeviceId = MatgateDeskDeviceId,
+                ProtectedToken = TokenStore.Save(MatgateDeskAccountId.ToString("D"), DeskServer.Token, SecretKind.Desk),
             },
         ]);
         LibraryService.SaveConnection(new RemoteConnection
@@ -132,6 +146,65 @@ public static class SampleData
             Id = KasseHamburgId, Name = "Kasse Hamburg", Protocol = ConnectionProtocol.Desk, Host = "731640258", DeskAccountId = DeskAccountId, FolderId = MuellerFolderId,
             Notes = "Fernwartung: die Person an der Kasse wird gefragt.", Tags = "Kunde",
         });
+    }
+
+    /// <summary>
+    /// The desk servers of <see cref="CreateDesk"/> as far as the menu asks them (<c>DeskServers.HandlerForTests</c> of the snapshots and UI tests): the waiting queue,
+    /// the own computers, the invitations. Nothing goes out.
+    /// </summary>
+    public sealed class DeskServer : HttpMessageHandler
+    {
+        public const string Token = "mgd_sample";
+
+        private static readonly Dictionary<string, string> Downloads = new() { ["windows"] = "/desk/quick/K7MP/windows", ["macos"] = "/desk/quick/K7MP/macos" };
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var now = AppClock.UtcNow;
+            var path = request.RequestUri!.AbsolutePath;
+            var isMatDesk = request.RequestUri.Host == "desk.example.com";
+            if (request.Headers.Authorization?.Parameter != Token)
+            {
+                return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.Unauthorized));
+            }
+
+            object? answer = (request.Method.Method, path) switch
+            {
+                ("GET", Mat.Remote.Contracts.Desk.DeskApi.SessionsPath) => isMatDesk
+                    ? new List<Mat.Remote.Contracts.Desk.DeskSessionEntry>
+                    {
+                        new("482915307", "Empfang-PC", "Windows 11", "quick", now.AddMinutes(-6), "K7MP", false) { ViewMode = true },
+                        new("615204873", "MacBook Lena", "macOS 15", "quick", now.AddMinutes(-2), null, false) { ViewMode = true },
+                        new("307558190", "Lager", "Windows 10", "quick", now.AddMinutes(-14), null, true) { ActiveMode = "control", TakenBy = "Tom Berger" },
+                        new("731640258", "Kasse Hamburg", "Windows 11", "device", now.AddDays(-3), null, false) { ViewMode = true },
+                    }
+                    : [new("904117362", "Buchhaltung 2", "Windows 11", "quick", now.AddMinutes(-1), null, false) { ViewMode = true }],
+                ("GET", Mat.Remote.Contracts.Desk.DeskApi.DevicesPath) => new List<Mat.Remote.Contracts.Desk.DeviceEntry>
+                {
+                    new("731640258", "Kasse Hamburg", "Windows 11", true, "user", null) { LastSeen = now },
+                    new("220984613", "Server Keller", "Windows Server 2022", false, "group", "Technik") { LastSeen = now.AddDays(-2) },
+                },
+                ("GET", Mat.Remote.Contracts.Desk.DeskComputerPaths.Computers) => new Mat.Remote.Contracts.Desk.DeskComputerList(
+                    [new(Guid.Parse("6f1c2a10-0000-4000-8000-000000000061"), "558301947", "Praxis Dr. Weber", Note: "Empfang")],
+                    [],
+                    []),
+                ("GET", Mat.Remote.Contracts.Desk.DeskApi.InvitesPath) => new List<Mat.Remote.Contracts.Desk.InviteResponse>
+                {
+                    new("K7MP", "Frau Müller, Drucker", now.AddDays(6), Downloads) { Created = now.AddDays(-1) },
+                    new("Q4TZ", null, now.AddDays(2), Downloads) { Created = now.AddDays(-5) },
+                },
+                ("POST", Mat.Remote.Contracts.Desk.DeskApi.InvitesPath) => new Mat.Remote.Contracts.Desk.InviteResponse("R9XC", null, now.AddDays(7), Downloads) { Created = now },
+                _ => null,
+            };
+            if (request.Method == HttpMethod.Delete && path.StartsWith(Mat.Remote.Contracts.Desk.DeskApi.InvitesPath + "/", StringComparison.Ordinal))
+            {
+                return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.NoContent));
+            }
+
+            return Task.FromResult(answer is null
+                ? new HttpResponseMessage(System.Net.HttpStatusCode.NotFound)
+                : new HttpResponseMessage(System.Net.HttpStatusCode.OK) { Content = System.Net.Http.Json.JsonContent.Create(answer, answer.GetType(), options: Mat.Remote.Contracts.Desk.DeskApi.Json) });
+        }
     }
 
     /// <summary>A file share, a website and a database besides (the snapshots; the tests count the connections of <see cref="Create"/>).</summary>

@@ -122,13 +122,16 @@ public sealed partial class UiTests
 
             window.KeyPressQwerty(PhysicalKey.Digit4, CommandModifier);
             Settle(window);
-            Assert.Equal(1, Assert.IsType<MatgatePage>(window.CurrentPage).List.ItemCount);
-            Save(window, $"matgate-{theme}");
+            Assert.Equal(1, Assert.IsType<ServersPage>(window.CurrentPage).List.ItemCount);
+            Save(window, $"servers-{theme}");
 
-            window.KeyPressQwerty(PhysicalKey.Digit5, CommandModifier);
-            Settle(window);
-            Assert.Equal(0, Assert.IsType<DeskPage>(window.CurrentPage).List.ItemCount);
-            Save(window, $"desk-{theme}");
+            foreach (var view in Enum.GetValues<DeskView>())
+            {
+                window.ShowDeskView(SampleData.MatgateAccountId, view);
+                Settle(window);
+                Assert.IsType<DeskViewPage>(window.CurrentPage);
+                Save(window, $"desk-{view}-{theme}");
+            }
 
             window.KeyPressQwerty(PhysicalKey.Comma, CommandModifier);
             Settle(window);
@@ -249,10 +252,10 @@ public sealed partial class UiTests
         using var data = new TestData();
         SampleData.Create();
         var window = Open();
-        window.ShowMatgateForm(SampleData.MatgateAccountId);
-        window.MatgateForm.Layout.Tabs.SelectedIndex = 1;
+        window.ShowServerForm(SampleData.MatgateAccountId);
+        window.ServerForm.Layout.Tabs.SelectedIndex = 1;
         Settle(window);
-        Assert.Equal(4, window.MatgateForm.Connections.ItemCount);
+        Assert.Equal(4, window.ServerForm.Connections.ItemCount);
 
         // One she manages: everything but the protocol, delete too.
         window.ShowMatgateConnectionForm(SampleData.MatgateAccountId, SampleData.MatgateSqlId);
@@ -281,7 +284,7 @@ public sealed partial class UiTests
         Assert.False(form.SharedRow.IsVisible);
         form.Layout.Back.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         Settle(window);
-        Assert.IsType<MatgateForm>(window.CurrentPage);
+        Assert.IsType<ServerForm>(window.CurrentPage);
         window.Close();
     }
 
@@ -460,21 +463,24 @@ public sealed partial class UiTests
         var tree = window.LibraryTree;
         Assert.True(tree.IsVisible);
         Assert.True(window.Menu.ConnectionsItem.IsCurrent);
-        Assert.Equal(["Zugangsdaten", "MatGate-Server", "Desk"], window.Menu.Items.Select(item => item.Label));
-        string[] Names() => [.. tree.Rows.Select(row => row.Name)];
+        Assert.Equal(["Zugangsdaten", "Server"], window.Menu.Items.Select(item => item.Label));
+        string[] Names() => [.. tree.Rows.Where(row => row.Section is null && !row.IsAddServer).Select(row => row.Name)];
         Assert.Equal(["Büro", "Kunden", "Labor", "MatGate Büro"], Names());
 
+        // The parts under their heads: this computer, the MatGate servers; "Server hinzufügen" at the end.
+        Assert.Equal(["Dieser Computer", "Büro", "Kunden", "Labor", "MatGate-Server", "MatGate Büro", "Server hinzufügen"], tree.Rows.Select(row => row.Name));
+
         // The keys of a tree: Right opens, Down goes on, Enter on a folder closes it again, Left goes up to the folder.
-        tree.List.SelectedIndex = 0;
+        tree.List.SelectedIndex = 1;
         Settle(window);
-        (tree.List.ContainerFromIndex(0) as ListBoxItem)!.Focus();
+        (tree.List.ContainerFromIndex(1) as ListBoxItem)!.Focus();
         window.KeyPressQwerty(PhysicalKey.ArrowRight, RawInputModifiers.None);
         Settle(window);
         Assert.Equal(["Büro", "Dateiserver", "Terminalserver", "Kunden", "Labor", "MatGate Büro"], Names());
         Assert.Equal([SampleData.OfficeFolderId], SettingsService.Get().ExpandedFolders);
-        tree.List.SelectedIndex = 2;
+        tree.List.SelectedIndex = 3;
         Settle(window);
-        (tree.List.ContainerFromIndex(2) as ListBoxItem)!.Focus();
+        (tree.List.ContainerFromIndex(3) as ListBoxItem)!.Focus();
         window.KeyPressQwerty(PhysicalKey.ArrowLeft, RawInputModifiers.None);
         Settle(window);
         Assert.Equal("Büro", tree.Selected!.Name);
@@ -483,7 +489,7 @@ public sealed partial class UiTests
         Assert.Equal(["Büro", "Kunden", "Labor", "MatGate Büro"], Names());
 
         // A click on a folder opens it and shows its connections; "Alle Verbindungen" shows all again.
-        var labor = (ListBoxItem)tree.List.ContainerFromIndex(2)!;
+        var labor = (ListBoxItem)tree.List.ContainerFromIndex(3)!;
         var point = labor.TranslatePoint(new Point(40, labor.Bounds.Height / 2), window)!.Value;
         window.MouseDown(point, MouseButton.Left);
         window.MouseUp(point, MouseButton.Left);
@@ -529,7 +535,11 @@ public sealed partial class UiTests
         Settle(window);
         void Click(Guid id)
         {
-            var container = (ListBoxItem)tree.List.ContainerFromIndex(tree.Rows.ToList().FindIndex(row => row.Id == id))!;
+            // the tree is longer than the menu now: the row is scrolled into view first
+            var index = tree.Rows.ToList().FindIndex(row => row.Id == id);
+            tree.List.ScrollIntoView(index);
+            Settle(window);
+            var container = (ListBoxItem)tree.List.ContainerFromIndex(index)!;
             var at = container.TranslatePoint(new Point(container.Bounds.Width / 2, container.Bounds.Height / 2), window)!.Value;
             window.MouseDown(at, MouseButton.Left);
             window.MouseUp(at, MouseButton.Left);
@@ -537,8 +547,10 @@ public sealed partial class UiTests
         }
 
         Click(SampleData.MatgateAccountId);
+        Assert.Same(window.ServerForm, window.CurrentPage); // a click on a server opens it and its page
+        Click(LibraryTreeRow.LibraryRootId(SampleData.MatgateAccountId));
         Click(LibraryTreeRow.MatgateFolderId(SampleData.MatgateAccountId, "Rechenzentrum"));
-        Assert.Equal(["MatGate Büro", "Kunden", "Rechenzentrum", "Git", "Leitstand", "SQL-Server"], Names().SkipWhile(name => name != "MatGate Büro"));
+        Assert.Equal(["MatGate Büro", "Verbindungen", "Kunden", "Rechenzentrum", "Git", "Leitstand", "SQL-Server"], Names().SkipWhile(name => name != "MatGate Büro"));
         var opened = new List<RemoteConnection>();
         SessionLauncher.OpenForTests = opened.Add;
         try
@@ -561,7 +573,7 @@ public sealed partial class UiTests
             .ContextMenu!.ItemsSource!.OfType<MenuItem>().Select(item => (string)item.Header!)];
         Assert.Equal(["Verbinden", "Auf dem MatGate-Server bearbeiten …", "In die eigene Bibliothek übernehmen"], Menu(SampleData.MatgateSqlId));
         Assert.Equal(["Ansehen"], Menu(SampleData.MatgateWatchId));
-        Assert.Equal(["Aktualisieren", "Neu auf dem MatGate-Server …", "MatGate-Server öffnen"], Menu(SampleData.MatgateAccountId));
+        Assert.Equal(["Aktualisieren", "Neu auf dem MatGate-Server …", "Server öffnen"], Menu(SampleData.MatgateAccountId));
         window.KeyPressQwerty(PhysicalKey.F2, RawInputModifiers.None);
         Settle(window);
         Assert.Same(window.MatgateConnectionForm, window.CurrentPage);

@@ -106,28 +106,34 @@ public sealed partial class LanguageTests : IDisposable
             window.ShowCredentialForm(null);
             Look("New credential");
 
-            window.ShowMatgate();
-            Look("Matgate");
-            window.ShowMatgateForm(SampleData.MatgateAccountId);
-            for (var tab = 0; tab < window.MatgateForm.Layout.Tabs.ItemCount; tab++)
+            window.ShowServers();
+            Look("Servers");
+            window.ShowServerForm(SampleData.MatgateAccountId);
+            for (var tab = 0; tab < window.ServerForm.Layout.Tabs.ItemCount; tab++)
             {
-                window.MatgateForm.Layout.Tabs.SelectedIndex = tab;
-                Look($"Matgate form, tab {tab}");
+                window.ServerForm.Layout.Tabs.SelectedIndex = tab;
+                Look($"Server form, tab {tab}");
             }
 
-            window.MatgateForm.Layout.Tabs.SelectedIndex = 0;
+            window.ServerForm.Layout.Tabs.SelectedIndex = 0;
             window.ShowMatgateConnectionForm(SampleData.MatgateAccountId, SampleData.MatgateSqlId);
             Look("Matgate connection form");
             window.GoBack();
-            window.ShowMatgateForm(null);
-            Look("New Matgate");
+            window.ShowServerForm(SampleData.DeskAccountId);
+            Look("Server form of a MatDesk");
+            window.ShowServerForm(null);
+            Look("New server");
 
-            window.ShowDesk();
-            Look("Desk");
-            window.ShowDeskForm(SampleData.DeskAccountId);
-            Look("Desk form");
-            window.ShowDeskForm(null);
-            Look("New desk server");
+            // the pages of both desk servers, with what the sample servers answer
+            foreach (var source in new[] { SampleData.DeskAccountId, SampleData.MatgateAccountId })
+            {
+                foreach (var view in Enum.GetValues<MatGate.Core.Models.DeskView>())
+                {
+                    window.ShowDeskView(source, view);
+                    Settle(window);
+                    Look($"Desk page {view} of {source}");
+                }
+            }
 
             foreach (var tab in new[] { SettingsPage.GeneralTab, SettingsPage.SessionsTab, SettingsPage.CloudTab, SettingsPage.UpdatesTab, SettingsPage.AdvancedTab })
             {
@@ -237,6 +243,12 @@ public sealed partial class LanguageTests : IDisposable
         {
             Add(account.Name);
             Add(account.UserName);
+        }
+
+        // what the sample desk servers answer (computers waiting, devices, invitations)
+        foreach (var text in new[] { "Empfang-PC", "MacBook Lena", "Lager", "Tom Berger", "Kasse Hamburg", "Server Keller", "Technik", "Praxis Dr. Weber", "Empfang", "Frau Müller, Drucker", "Buchhaltung 2" })
+        {
+            Add(text);
         }
 
         return words;

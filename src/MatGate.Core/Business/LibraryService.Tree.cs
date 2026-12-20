@@ -6,15 +6,60 @@ namespace MatGate.Core.Business;
 public static partial class LibraryService
 {
     /// <summary>
-    /// The library as the rows of the tree of the menu (folders with their sub-folders and connections, then the connections without a folder),
-    /// each level sorted by name; then every signed-in Matgate with the folders and connections of its library (straight from the copy on this
-    /// computer, nothing taken over; not when a policy turns Matgate off). Only the rows that show: the children of a folder only when it is in <paramref name="expanded"/>. With a
-    /// <paramref name="search"/> (name, address, user, notes, tags) only the connections that match and the folders above them, all open.
+    /// The rows of the tree of the menu. The own library (folders with their sub-folders and connections, then the connections without a folder), each level
+    /// sorted by name; then the servers (<see cref="ServerSources"/>, not when a policy turns them off), each under the head of its kind: "MatGate-Server" -
+    /// a server with "Verbindungen" (the folders and connections of its library, straight from the copy on this computer, nothing taken over) and its desk
+    /// pages - and "MatDesk-Server" with the desk pages (Neue Verbindung, Warteschlange with the number waiting, Meine Computer, Einladungen); with servers
+    /// the own library is under "Dieser Computer". At the end "Server hinzufügen" (not when the configuration is locked). Only the rows that show: the children
+    /// of a folder or server only when it is in <paramref name="expanded"/>. With a <paramref name="search"/> (name, address, user, notes, tags) only the
+    /// connections that match and the folders above them, all open (no desk pages, no heads without a match).
     /// </summary>
     public static IReadOnlyList<LibraryTreeRow> Tree(string search, IReadOnlySet<Guid> expanded)
     {
-        var data = LibraryStore.Read();
         var term = search.Trim();
+        var own = OwnRows(term, expanded);
+        var sources = AccessPolicy.IsMatgateDisabled ? [] : ServerSources.All();
+        if (sources.Count == 0)
+        {
+            return term.Length == 0 && CanAddServer ? [.. own, new LibraryTreeRow { IsAddServer = true }] : own;
+        }
+
+        var rows = new List<LibraryTreeRow>();
+        if (own.Count > 0 || term.Length == 0)
+        {
+            rows.Add(new LibraryTreeRow { Section = TreeSection.ThisComputer });
+            rows.AddRange(own);
+        }
+
+        foreach (var (section, kind) in new[] { (TreeSection.MatgateServers, ServerSourceKind.Matgate), (TreeSection.DeskServers, ServerSourceKind.Desk) })
+        {
+            var part = new List<LibraryTreeRow>();
+            foreach (var source in sources.Where(source => source.Kind == kind))
+            {
+                AddSource(part, source, term, expanded);
+            }
+
+            if (part.Count > 0)
+            {
+                rows.Add(new LibraryTreeRow { Section = section });
+                rows.AddRange(part);
+            }
+        }
+
+        if (term.Length == 0 && CanAddServer)
+        {
+            rows.Add(new LibraryTreeRow { IsAddServer = true });
+        }
+
+        return rows;
+    }
+
+    private static bool CanAddServer => !AccessPolicy.IsConfigurationLocked && !AccessPolicy.IsMatgateDisabled;
+
+    /// <summary>The own folders and connections as rows of the tree.</summary>
+    private static List<LibraryTreeRow> OwnRows(string term, IReadOnlySet<Guid> expanded)
+    {
+        var data = LibraryStore.Read();
         var folderIds = data.Folders.Select(folder => folder.Id).ToHashSet();
         var connections = term.Length == 0 ? data.Connections : [.. data.Connections.Where(connection => Matches(connection, term))];
         var byFolder = connections.ToLookup(connection => connection.FolderId is { } id && folderIds.Contains(id) ? id : (Guid?)null);
@@ -63,19 +108,46 @@ public static partial class LibraryService
         }
 
         Add(null, 0);
-        if (!AccessPolicy.IsMatgateDisabled)
-        {
-            foreach (var account in MatgateService.Accounts().Where(account => account.IsSignedIn).OrderBy(account => account.Name, StringComparer.CurrentCultureIgnoreCase))
-            {
-                AddMatgate(rows, account, MatgateService.Library(account.Id), term, expanded);
-            }
-        }
-
         return rows;
     }
 
-    /// <summary>A Matgate and (open) its folders - the paths of its folders and of its connections - and connections.</summary>
-    private static void AddMatgate(List<LibraryTreeRow> rows, MatgateAccount account, MatgateLibrary? library, string term, IReadOnlySet<Guid> expanded)
+    /// <summary>
+    /// A server and (open) what is below it: a MatGate server's "Verbindungen" (<see cref="AddLibrary"/>), a desk server's pages. With a search only a server whose
+    /// library has a match, open. The number beside the server: the computers in its waiting queue (once read).
+    /// </summary>
+    private static void AddSource(List<LibraryTreeRow> rows, ServerSource source, string term, IReadOnlySet<Guid> expanded)
+    {
+        var children = new List<LibraryTreeRow>();
+        if (source.HasLibrary)
+        {
+            AddLibrary(children, source.Matgate!, MatgateService.Library(source.Matgate!.Id), term, expanded);
+        }
+
+        if (term.Length > 0 && children.Count == 0)
+        {
+            return;
+        }
+
+        var queue = source.HasDesk ? ServerSources.Queue(source.Id) : null;
+        if (term.Length == 0 && source.HasDesk)
+        {
+            foreach (var view in Enum.GetValues<DeskView>())
+            {
+                var counts = view == DeskView.Queue && queue is not null;
+                children.Add(new LibraryTreeRow { DeskView = view, SourceId = source.Id, Depth = 1, Count = counts ? queue!.Count : 0, HasQueueCount = counts });
+            }
+        }
+
+        var open = children.Count > 0 && (term.Length > 0 || expanded.Contains(source.Id));
+        rows.Add(new LibraryTreeRow { Source = source, Count = queue?.Count ?? 0, HasQueueCount = queue is not null, HasChildren = children.Count > 0, IsExpanded = open });
+        if (open)
+        {
+            rows.AddRange(children);
+        }
+    }
+
+    /// <summary>"Verbindungen" of a MatGate server and (open) its folders - the paths of its folders and of its connections - and connections.</summary>
+    private static void AddLibrary(List<LibraryTreeRow> rows, MatgateAccount account, MatgateLibrary? library, string term, IReadOnlySet<Guid> expanded)
     {
         var items = (library?.Connections ?? []).Where(item => item.ProtocolKind is not null && (term.Length == 0 || Matches(item, term))).ToList();
         if (term.Length > 0 && items.Count == 0)
@@ -100,8 +172,8 @@ public static partial class LibraryService
         var children = paths.ToLookup(ParentOf, StringComparer.OrdinalIgnoreCase);
         int Count(string path) => byFolder[path].Count() + children[path].Sum(Count);
 
-        var open = term.Length > 0 || expanded.Contains(account.Id);
-        rows.Add(new LibraryTreeRow { Matgate = account, Count = items.Count, HasChildren = items.Count > 0 || paths.Count > 0, IsExpanded = open && (items.Count > 0 || paths.Count > 0) });
+        var open = term.Length > 0 || expanded.Contains(LibraryTreeRow.LibraryRootId(account.Id));
+        rows.Add(new LibraryTreeRow { IsLibraryRoot = true, MatgateAccountId = account.Id, Depth = 1, Count = items.Count, HasChildren = items.Count > 0 || paths.Count > 0, IsExpanded = open && (items.Count > 0 || paths.Count > 0) });
         if (!open)
         {
             return;
@@ -126,7 +198,7 @@ public static partial class LibraryService
             }
         }
 
-        Add("", 1);
+        Add("", 2);
     }
 
     private static bool Matches(MatgateConnectionItem item, string search) =>
