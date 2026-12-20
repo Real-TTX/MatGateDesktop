@@ -202,7 +202,7 @@ public sealed partial class MatgateScreen
             var server = desk.Account.Name;
             throw new BusinessException(refused.Status switch
             {
-                HttpStatusCode.Unauthorized => F("Dieser Computer ist bei „{0}“ nicht mehr angemeldet – bitte neu anmelden (Desk › Anmelden).", "This computer is no longer signed in at “{0}” – please sign in again (Desk › Sign in).", server),
+                HttpStatusCode.Unauthorized => F("Dieser Computer ist bei „{0}“ nicht mehr angemeldet – bitte neu anmelden (Server › Anmelden).", "This computer is no longer signed in at “{0}” – please sign in again (Servers › Sign in).", server),
                 HttpStatusCode.Forbidden => F("Du darfst den PC {0} auf „{1}“ nicht steuern.", "You may not control the PC {0} on “{1}”.", id, server),
                 HttpStatusCode.NotFound => F("Die ID {0} gibt es auf „{1}“ nicht (mehr). Ist der andere PC noch mit dem Server verbunden?", "The ID {0} does not exist on “{1}” (any more). Is the other PC still connected to the server?", id, server),
                 HttpStatusCode.BadGateway => F("„{0}“ erreicht den PC {1} gerade nicht.", "“{0}” cannot reach the PC {1} right now.", server, id),

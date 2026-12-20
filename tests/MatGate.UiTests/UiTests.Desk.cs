@@ -86,63 +86,146 @@ public sealed partial class UiTests
     private static void SignInSampleDesk() => TokenStore.Save(SampleData.DeskAccountId.ToString("D"), "mgd_ui-test", SecretKind.Desk);
 
     [AvaloniaFact]
-    public void The_desk_page_lists_the_desk_servers_and_the_form_says_who_is_signed_in()
+    public void The_servers_page_lists_a_MatGate_server_and_a_MatDesk_as_one_entry_each_and_the_form_says_who_is_signed_in()
     {
         using var data = new TestData();
         SampleData.Create();
         SampleData.CreateDesk();
         var window = Open();
 
-        window.KeyPressQwerty(PhysicalKey.Digit5, CommandModifier);
+        // MatGate Büro (gateway and desk part, one entry) and Support Büro (MatDesk).
+        window.KeyPressQwerty(PhysicalKey.Digit4, CommandModifier);
         Settle(window);
-        var page = Assert.IsType<DeskPage>(window.CurrentPage);
-        Assert.Equal(1, page.List.ItemCount);
-        Assert.Equal("Desk", window.Menu.Items.Last().Label);
+        var page = Assert.IsType<ServersPage>(window.CurrentPage);
+        Assert.Equal(2, page.List.ItemCount);
+        Assert.Equal(["Zugangsdaten", "Server"], window.Menu.Items.Select(item => item.Label));
 
-        window.ShowDeskForm(SampleData.DeskAccountId);
+        window.ShowServerForm(SampleData.DeskAccountId);
         Settle(window);
-        Assert.Equal("Support Büro", window.DeskForm.NameBox.Text);
-        Assert.Equal("https://desk.example.com", window.DeskForm.UrlBox.Text);
-        Assert.True(window.DeskForm.Layout.Delete.IsVisible);
+        Assert.Equal("Support Büro", window.ServerForm.NameBox.Text);
+        Assert.Equal("https://desk.example.com", window.ServerForm.UrlBox.Text);
+        Assert.StartsWith("MatDesk 0.10.0: Fernwartung", window.ServerForm.KindText.Text, StringComparison.Ordinal);
+        Assert.True(window.ServerForm.Layout.Delete.IsVisible);
+        Assert.False(window.ServerForm.Layout.Tabs.Items.OfType<TabItem>().ElementAt(1).IsVisible); // no library
 
         // "Zurück" is the page it came from.
         window.GoBack();
-        Assert.IsType<DeskPage>(window.CurrentPage);
+        Assert.IsType<ServersPage>(window.CurrentPage);
+
+        window.ShowServerForm(SampleData.MatgateAccountId);
+        Settle(window);
+        Assert.Contains("Verbindungen und Fernwartung", window.ServerForm.KindText.Text, StringComparison.Ordinal);
+        Assert.StartsWith("Angemeldet als Anna Schmidt", window.ServerForm.SignInText.Text, StringComparison.Ordinal);
+        Assert.True(window.ServerForm.Layout.Tabs.Items.OfType<TabItem>().ElementAt(1).IsVisible);
         window.Close();
     }
 
     [AvaloniaFact]
-    public void A_desk_server_is_added_through_its_form_and_refused_when_it_speaks_no_desk_api()
+    public void A_server_is_added_through_its_form_found_out_by_itself_and_refused_when_nothing_answers()
     {
         using var data = new TestData();
         var answer = DeskApi.InfoPath;
         DeskServers.HandlerForTests = () => new DelegatingFake(request => request.RequestUri!.AbsolutePath == answer
             ? new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent(new DeskInfo(1, DeskApi.KindMatDesk, "MatDesk Büro", "0.1.0", true, DeskApi.Features)) }
             : new HttpResponseMessage(HttpStatusCode.NotFound));
+        MatgateService.HandlerForTests = () => new DelegatingFake(_ => new HttpResponseMessage(HttpStatusCode.NotFound));
         var window = Open();
-        window.ShowDesk();
-        window.ShowDeskForm(null);
+        window.ShowServers();
+        window.ShowServerForm(null);
         Settle(window);
-        var form = window.DeskForm;
+        var form = window.ServerForm;
 
         // Not an address: the error stands at its field.
         form.UrlBox.Text = "";
         form.Layout.Save.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-        WaitUntil(() => form.Layout.Fields.Find(nameof(DeskAccount.ServerUrl))!.Error is not null, window);
+        WaitUntil(() => form.Layout.Fields.Find(nameof(ServerSource.ServerUrl))!.Error is not null, window);
 
-        // A server that is no desk server.
+        // A server that is neither.
         answer = "/somewhere-else";
         form.UrlBox.Text = "desk.test";
         form.Layout.Save.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-        WaitUntil(() => form.Layout.Fields.Find(nameof(DeskAccount.ServerUrl))!.Error?.Contains("antwortet kein Desk-Server", StringComparison.Ordinal) == true, window);
-        Assert.Empty(DeskServers.Accounts());
+        WaitUntil(() => form.Layout.Fields.Find(nameof(ServerSource.ServerUrl))!.Error?.Contains("weder ein MatGate-Server noch ein MatDesk", StringComparison.Ordinal) == true, window);
+        Assert.Empty(ServerSources.All());
 
-        // A real one: saved with the name the server gives, and back on the page.
+        // A MatDesk: saved with the name the server gives, as a desk server only, and back on the page.
         answer = DeskApi.InfoPath;
         form.Layout.Save.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-        WaitUntil(() => DeskServers.Accounts().Count == 1 && window.CurrentPage is DeskPage, window);
-        var account = DeskServers.Accounts().Single();
-        Assert.Equal(("MatDesk Büro", "https://desk.test", DeskApi.KindMatDesk), (account.Name, account.ServerUrl, account.Kind));
+        WaitUntil(() => ServerSources.All().Count == 1 && window.CurrentPage is ServersPage, window);
+        var source = ServerSources.All().Single();
+        Assert.Equal(("MatDesk Büro", "https://desk.test", ServerSourceKind.Desk), (source.Name, source.ServerUrl, source.Kind));
+        Assert.Null(source.Matgate);
+        Assert.Empty(MatgateService.Accounts());
+        MatgateService.HandlerForTests = null;
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void The_pages_of_a_desk_server_connect_to_a_desk_id_show_the_queue_the_computers_and_the_invitations()
+    {
+        using var data = new TestData();
+        SampleData.Create();
+        SampleData.CreateDesk();
+        var window = Open(1280, 820);
+        var opened = new List<RemoteConnection>();
+        SessionLauncher.OpenForTests = opened.Add;
+        try
+        {
+            // The tree: the MatDesk with its pages, the waiting queue with its number once read.
+            PumpTask(ServerSources.RefreshQueuesAsync(), window);
+            window.LibraryTree.ChooseDeskView(SampleData.DeskAccountId, DeskView.Queue);
+            Settle(window);
+            var queueRow = window.LibraryTree.Rows.Single(row => row.Id == LibraryTreeRow.DeskViewId(SampleData.DeskAccountId, DeskView.Queue));
+            Assert.Equal((3, true), (queueRow.Count, queueRow.HasQueueCount));
+            Assert.Contains(window.LibraryTree.Rows, row => row.Section == TreeSection.DeskServers);
+
+            // Neue Verbindung: a wrong ID at its field, a right one opens (not saved), "In die Bibliothek" saves it.
+            window.ShowDeskView(SampleData.DeskAccountId, DeskView.NewConnection);
+            Settle(window);
+            var page = window.DeskViewPage;
+            Assert.Same(page, window.CurrentPage);
+            page.DeskIdBox.Text = "12 34";
+            page.ConnectButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Settle(window);
+            Assert.Empty(opened);
+            page.DeskIdBox.Text = "482 915 307";
+            page.ModeChoice.SelectedIndex = 1;
+            page.ConnectButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            WaitUntil(() => opened.Count == 1, window);
+            Assert.Equal(("482915307", SampleData.DeskAccountId, true), (opened[0].Host, opened[0].DeskAccountId, opened[0].DeskViewOnly));
+            Assert.Null(LibraryService.FindConnection(opened[0].Id));
+            page.SaveButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Settle(window);
+            Assert.Single(LibraryService.Connections(), connection => connection.Host == "482915307" && connection.DeskAccountId == SampleData.DeskAccountId);
+
+            // Warteschlange: who waits, "Ansehen" for a host that can be watched only.
+            window.ShowDeskView(SampleData.DeskAccountId, DeskView.Queue);
+            WaitUntil(() => page.Queue.ItemCount == 3, window);
+            Save(window, "desk-queue-light");
+            page.Queue.SelectedItem = page.Queue.List.Items.OfType<DeskSessionEntry>().First(entry => entry.Name == "MacBook Lena");
+            Settle(window);
+            Assert.True(page.QueueViewButton.IsEnabled);
+            page.QueueViewButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            WaitUntil(() => opened.Count == 2, window);
+            Assert.Equal(("615204873", true), (opened[1].Host, opened[1].DeskViewOnly));
+
+            // Meine Computer: the devices and the saved computer, online ones first.
+            window.ShowDeskView(SampleData.DeskAccountId, DeskView.Computers);
+            WaitUntil(() => page.Computers.ItemCount == 3, window);
+            Assert.Equal(["Kasse Hamburg", "Praxis Dr. Weber", "Server Keller"], page.Computers.List.Items.OfType<DeskComputer>().Select(computer => computer.Name));
+
+            // Einladungen: the list of the server, a new one, taking one back.
+            window.ShowDeskView(SampleData.DeskAccountId, DeskView.Invites);
+            WaitUntil(() => page.Invites.ItemCount == 2, window);
+            Assert.True(page.RevokeButton.IsVisible);
+            page.NoteBox.Text = "Herr Kaya";
+            page.InviteButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            WaitUntil(() => page.Message.IsVisible && page.Message.Text?.Contains("R9XC", StringComparison.Ordinal) == true, window);
+        }
+        finally
+        {
+            SessionLauncher.OpenForTests = null;
+        }
+
         window.Close();
     }
 
@@ -164,7 +247,8 @@ public sealed partial class UiTests
         Assert.False(form.DomainField.IsVisible);
         Assert.True(form.DeskIdBox.IsEffectivelyVisible);
         Assert.True(form.DeskAccountChoice.IsEffectivelyVisible);
-        Assert.Equal(0, form.DeskAccountChoice.SelectedIndex); // the only account is chosen
+        Assert.Equal(-1, form.DeskAccountChoice.SelectedIndex); // two accounts: none is chosen
+        form.DeskAccountChoice.SelectedIndex = 0;
 
         // Not nine digits: the error stands at the Desk-ID.
         form.NameBox.Text = "Kasse";

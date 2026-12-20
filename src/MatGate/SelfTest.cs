@@ -169,9 +169,9 @@ internal static class SelfTest
             Ensure(window.CredentialsPage.List.ItemCount > 0, "no credentials listed");
             window.ShowCredentialForm(SampleData.AdminCredentialId);
             await Settle();
-            window.ShowMatgate();
+            window.ShowServers();
             await Settle();
-            window.ShowMatgateForm(SampleData.MatgateAccountId);
+            window.ShowServerForm(SampleData.MatgateAccountId);
             await Settle();
             window.ShowSettings();
             await Settle();

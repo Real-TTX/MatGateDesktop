@@ -66,6 +66,13 @@ public static class DeskServers
             throw new BusinessException(check.Message, nameof(DeskAccount.ServerUrl));
         }
 
+        return Store(account with { ServerUrl = url }, info);
+    }
+
+    /// <summary>Keeps an account whose server answered <paramref name="info"/> just now (<see cref="ServerSources"/> asks once for both parts).</summary>
+    internal static DeskAccount Store(DeskAccount account, DeskInfo info)
+    {
+        var url = NormalizeServerUrl(account.ServerUrl);
         var name = account.Name.Trim();
         if (name.Length > 80)
         {
@@ -261,9 +268,9 @@ public static class DeskServers
         AccessPolicy.EnsureMatgateAllowed();
         var account = Resolve(id, serverUrl)
             ?? throw new BusinessException(string.IsNullOrWhiteSpace(serverUrl)
-                ? T("Das Desk-Konto dieser Verbindung ist auf diesem Computer nicht eingerichtet (Desk › Desk-Server hinzufügen).", "The desk account of this connection is not set up on this computer (Desk › Add desk server).")
-                : F("Der Desk-Server {0} ist auf diesem Computer nicht eingerichtet (Desk › Desk-Server hinzufügen).", "The desk server {0} is not set up on this computer (Desk › Add desk server).", serverUrl));
-        var token = ReadToken(account) ?? throw new BusinessException(F("Dieser Computer ist bei „{0}“ nicht angemeldet (Desk › Anmelden).", "This computer is not signed in at “{0}” (Desk › Sign in).", account.Name));
+                ? T("Das Desk-Konto dieser Verbindung ist auf diesem Computer nicht eingerichtet (Server › Server hinzufügen).", "The desk account of this connection is not set up on this computer (Servers › Add server).")
+                : F("Der Desk-Server {0} ist auf diesem Computer nicht eingerichtet (Server › Server hinzufügen).", "The desk server {0} is not set up on this computer (Servers › Add server).", serverUrl));
+        var token = ReadToken(account) ?? throw new BusinessException(F("Dieser Computer ist bei „{0}“ nicht angemeldet (Server › Anmelden).", "This computer is not signed in at “{0}” (Servers › Sign in).", account.Name));
         return (account, token);
     }
 

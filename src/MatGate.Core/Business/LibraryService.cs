@@ -551,7 +551,7 @@ public static partial class LibraryService
             && stored.DeskAccountId == connection.DeskAccountId && stored.DeskServerUrl == connection.DeskServerUrl);
         if (DeskServers.Resolve(connection.DeskAccountId, connection.DeskServerUrl) is null && !keptAsItCame)
         {
-            throw new BusinessException(T("Bitte wählen Sie das Desk-Konto, auf dem diese Desk-ID liegt (Desk › Desk-Server hinzufügen).", "Please choose the desk account this Desk ID belongs to (Desk › Add desk server)."), nameof(RemoteConnection.DeskAccountId));
+            throw new BusinessException(T("Bitte wählen Sie das Desk-Konto, auf dem diese Desk-ID liegt (Server › Server hinzufügen).", "Please choose the desk account this Desk ID belongs to (Servers › Add server)."), nameof(RemoteConnection.DeskAccountId));
         }
     }
 

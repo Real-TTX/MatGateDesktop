@@ -50,7 +50,7 @@ internal static class Snapshot
         "setup-welcome", "setup-options", "setup-progress", "setup-finish", "setup-update", "setup-uninstall",
         "main-connections",
         .. ConnectionTabs.Select(tab => $"main-connection-form-{tab}"),
-        "main-folders", "main-folder-form", "main-credentials", "main-credential-form", "main-matgate", "main-matgate-form", "main-matgate-connections", "main-matgate-connection-form", "main-desk", "main-desk-form", "main-desk-connection-form",
+        "main-folders", "main-folder-form", "main-credentials", "main-credential-form", "main-servers", "main-server-form", "main-server-connections", "main-matgate-connection-form", "main-desk-new", "main-desk-queue", "main-desk-computers", "main-desk-invites", "main-desk-connection-form",
         .. SettingsTabs.Select(tab => $"main-settings-{tab}"),
         "main-about", "main-folded", "toast",
     ];
@@ -213,12 +213,13 @@ internal static class Snapshot
 
     private static void RenderMainWindow(string folder, string theme, SnapshotReport report)
     {
-        // The tree of the menu the same in light and dark: Kunden › Müller GmbH open, and the Matgate with its Rechenzentrum.
+        // The tree of the menu the same in light and dark: Kunden › Müller GmbH open, the MatGate server and the MatDesk with their pages (the queues read).
         var settings = SettingsService.Remember(current => current with
         {
             TreeWidth = 270,
-            ExpandedFolders = [SampleData.CustomersFolderId, SampleData.MuellerFolderId, SampleData.MatgateAccountId, LibraryTreeRow.MatgateFolderId(SampleData.MatgateAccountId, "Rechenzentrum")],
+            ExpandedFolders = [SampleData.CustomersFolderId, SampleData.MuellerFolderId, SampleData.MatgateAccountId, SampleData.DeskAccountId, LibraryTreeRow.MatgateFolderId(SampleData.MatgateAccountId, "Rechenzentrum")],
         });
+        Task.Run(() => ServerSources.RefreshQueuesAsync()).GetAwaiter().GetResult();
         var window = new MainWindow();
         window.ShowFromTray();
         window.Width = settings.WindowWidth;
@@ -251,28 +252,33 @@ internal static class Snapshot
         Settle(window);
         Save(window, folder, $"main-credential-form-{theme}.png", report);
 
-        window.ShowMatgate();
+        window.ShowServers();
         Settle(window);
-        Save(window, folder, $"main-matgate-{theme}.png", report);
-        window.ShowMatgateForm(SampleData.MatgateAccountId);
+        Save(window, folder, $"main-servers-{theme}.png", report);
+        window.ShowServerForm(SampleData.MatgateAccountId);
         Settle(window);
-        Save(window, folder, $"main-matgate-form-{theme}.png", report);
-        window.MatgateForm.Layout.Tabs.SelectedIndex = 1;
+        Save(window, folder, $"main-server-form-{theme}.png", report);
+        window.ServerForm.Layout.Tabs.SelectedIndex = 1;
         Settle(window);
-        Save(window, folder, $"main-matgate-connections-{theme}.png", report);
-        window.MatgateForm.Layout.Tabs.SelectedIndex = 0;
+        Save(window, folder, $"main-server-connections-{theme}.png", report);
+        window.ServerForm.Layout.Tabs.SelectedIndex = 0;
         window.ShowMatgateConnectionForm(SampleData.MatgateAccountId, SampleData.MatgateSqlId);
         Settle(window);
         Save(window, folder, $"main-matgate-connection-form-{theme}.png", report);
         window.GoBack();
 
-        window.ShowDesk();
+        // The pages of a desk server (the MatDesk of the samples)
+        window.ShowDeskView(SampleData.DeskAccountId, DeskView.NewConnection);
+        window.DeskViewPage.DeskIdBox.Text = "482 915 307";
         Settle(window);
-        Save(window, folder, $"main-desk-{theme}.png", report);
-        window.ShowDeskForm(SampleData.DeskAccountId);
-        Settle(window);
-        Save(window, folder, $"main-desk-form-{theme}.png", report);
-        window.GoBack();
+        Save(window, folder, $"main-desk-new-{theme}.png", report);
+        foreach (var (view, name) in new[] { (DeskView.Queue, "queue"), (DeskView.Computers, "computers"), (DeskView.Invites, "invites") })
+        {
+            window.ShowDeskView(SampleData.DeskAccountId, view);
+            Settle(window, waitLonger: true);
+            Save(window, folder, $"main-desk-{name}-{theme}.png", report);
+        }
+
         window.ShowConnectionForm(SampleData.KasseHamburgId);
         window.ConnectionForm.DeskModeChoice.SelectedIndex = 1;
         Settle(window);
@@ -373,8 +379,11 @@ internal static class Snapshot
         AutostartService.UseInMemoryEntry(true);
         TokenStore.UseMemoryForTests(true);
         AccessPolicy.UsePolicyReaderForTests(_ => false);
+        DeskServers.HandlerForTests = () => new SampleData.DeskServer();
         return new Restore(() =>
         {
+            DeskServers.HandlerForTests = null;
+            ServerSources.ForgetAllForTests();
             AccessPolicy.UsePolicyReaderForTests(null);
             TokenStore.UseMemoryForTests(false);
             AutostartService.UseInMemoryEntry(null);
