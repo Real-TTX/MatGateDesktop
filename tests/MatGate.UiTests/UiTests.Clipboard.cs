@@ -99,10 +99,12 @@ public sealed partial class UiTests
         using var clip = new ClipboardSession();
         var (window, view, screen) = clip.Open();
 
-        // Excel, Word and Outlook put a picture of the copied text next to it: the text is what was meant.
+        // Excel, Word and Outlook put a picture of the copied text next to it: the text is what was meant. The pictures are made anew
+        // on every read, as Windows and macOS decode them: the headless clipboard would hand out its own one, which the session view
+        // disposes after reading.
         var item = new DataTransferItem();
         item.SetText("=SUMME(A1:A3)");
-        item.SetBitmap(Picture(16, 8));
+        item.Set(DataFormat.Bitmap, () => Picture(16, 8));
         var both = new DataTransfer();
         both.Add(item);
         Run(window, window.Clipboard!.SetDataAsync(both));
@@ -111,7 +113,11 @@ public sealed partial class UiTests
         Assert.DoesNotContain(screen.Ops(), op => op == "screen.clip.begin");
 
         // A picture alone: begin, the bitmap in pieces no larger than Matgate takes, end.
-        Run(window, window.Clipboard!.SetBitmapAsync(Picture(300, 300)));
+        var alone = new DataTransferItem();
+        alone.Set(DataFormat.Bitmap, () => Picture(300, 300));
+        var picture = new DataTransfer();
+        picture.Add(alone);
+        Run(window, window.Clipboard!.SetDataAsync(picture));
         clip.Copied();
         Until(window, () => screen.Ops().Contains("screen.clip.end"));
         var chunks = screen.Clips.Where(clip => clip.Op == "screen.clip.chunk").ToList();
