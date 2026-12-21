@@ -25,6 +25,9 @@ public sealed record AppSettings
 {
     public ThemeChoice Theme { get; init; } = ThemeChoice.System;
 
+    /// <summary>"Sprache": null = like the system, "de" or "en" (MatDesktop's MatLanguage; takes effect at the next start).</summary>
+    public string? Language { get; init; }
+
     /// <summary>
     /// "Anwendung ins Tray minimieren" (installer.json, Einstellungen › Allgemein): on, the icon in the tray (macOS: the menu bar, in the Dock
     /// only while a window is open) and closing the main window only hides it; off, no tray icon, closing the main window ends MatGate (with

@@ -131,7 +131,7 @@ public sealed class ListLayout<T> : UserControl where T : class
     }
 
     public static string LockedNote(string what) =>
-        $"Von deiner Organisation festgelegt: {what} lassen sich hier nicht anlegen oder ändern (Richtlinie LockConfiguration).";
+        MatLanguage.F("Von deiner Organisation festgelegt: {0} lassen sich hier nicht anlegen oder ändern (Richtlinie LockConfiguration).", "Set by your organization: {0} cannot be created or changed here (LockConfiguration policy).", what);
 }
 
 /// <summary>
@@ -171,14 +171,14 @@ public sealed class EditLayout : UserControl
         Content = page;
     }
 
-    public Button Save { get; } = Ui.Button("save", "Speichern", "MatButton.Primary");
+    public Button Save { get; } = Ui.Button("save", T("Speichern", "Save"), "MatButton.Primary");
 
     /// <summary>The page's own actions between Speichern and Zurück (e.g. "Verbinden", "Prüfen").</summary>
     public StackPanel Extra { get; } = new() { Orientation = Orientation.Horizontal, Spacing = 8 };
 
-    public Button Back { get; } = Ui.Button("back", "Zurück");
+    public Button Back { get; } = Ui.Button("back", T("Zurück", "Back"));
 
-    public Button Delete { get; } = Ui.Button("trash", "Löschen", "MatButton.Danger");
+    public Button Delete { get; } = Ui.Button("trash", T("Löschen", "Delete"), "MatButton.Danger");
 
     public InfoBar Message { get; } = new();
 

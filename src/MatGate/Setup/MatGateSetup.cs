@@ -47,7 +47,7 @@ internal static class MatGateSetup
                                                   or System.Runtime.InteropServices.COMException or System.Security.SecurityException)
             {
                 Log.Error(isUninstall ? "Uninstall failed" : "Setup failed", exception);
-                throw new InvalidOperationException($"{exception.Message}\n\nDetails stehen im Protokoll ({AppPaths.LogDirectory}).", exception);
+                throw new InvalidOperationException(F("{0}\n\nDetails stehen im Protokoll ({1}).", "{0}\n\nDetails are in the log ({1}).", exception.Message, AppPaths.LogDirectory), exception);
             }
         });
 
@@ -76,35 +76,35 @@ internal static class MatGateSetup
         {
             MatSetupMode.Uninstall =>
             [
-                MatSetupStep.Uninstall("Programm, Startmenü-Eintrag, Desktop-Verknüpfung und Autostart werden entfernt. Verbindungen in der MatCloud bleiben in der Cloud."),
+                MatSetupStep.Uninstall(T("Programm, Startmenü-Eintrag, Desktop-Verknüpfung und Autostart werden entfernt. Verbindungen in der MatCloud bleiben in der Cloud.", "The program, the Start menu entry, the desktop shortcut and the autostart are removed. Connections in MatCloud stay in the cloud.")),
             ],
             MatSetupMode.Update =>
             [
-                MatSetupStep.Welcome(string.Empty, Note("Ein laufendes MatGate wird beendet und danach wieder gestartet. Offene Sitzungen werden dabei getrennt; Verbindungen und Zugangsdaten bleiben erhalten.")),
+                MatSetupStep.Welcome(string.Empty, Note(T("Ein laufendes MatGate wird beendet und danach wieder gestartet. Offene Sitzungen werden dabei getrennt; Verbindungen und Zugangsdaten bleiben erhalten.", "A running MatGate is closed and started again afterwards. Open sessions are disconnected; connections and credentials are kept."))),
             ],
             _ =>
             [
                 // SETUP-03: for the user, without administrator rights, and where to. The folder on a line of its own: wrapped
                 // inside a sentence the path breaks after "C:".
                 MatSetupStep.Welcome(
-                    "MatGate verwaltet deine Remote-Verbindungen an einem Ort – Remote Desktop, VNC und SSH, mit Ordnern und gespeicherten Zugangsdaten. Auf Wunsch gleich auf allen Geräten über die MatCloud, optional über einen MatGate-Server.",
-                    Note($"Wird für dein Benutzerkonto installiert – ohne Administratorrechte – nach\n{programFolder}")),
+                    T("MatGate verwaltet deine Remote-Verbindungen an einem Ort – Remote Desktop, VNC und SSH, mit Ordnern und gespeicherten Zugangsdaten. Auf Wunsch gleich auf allen Geräten über die MatCloud, optional über einen MatGate-Server.", "MatGate manages your remote connections in one place – Remote Desktop, VNC and SSH, with folders and saved credentials. If you like, on all your devices through MatCloud, optionally through a MatGate server."),
+                    Note(F("Wird für dein Benutzerkonto installiert – ohne Administratorrechte – nach\n{0}", "Installed for your user account – without administrator rights – to\n{0}", programFolder))),
                 MatSetupStep.WithOptions(null, [.. Options()]),
             ],
         };
 
         var finish = isUninstall
             ? MatSetupStep.Finish(UninstalledText(deleteData: false), offersStart: false)
-            : MatSetupStep.Finish($"{AppInfo.DisplayName} {AppInfo.Version} ist installiert. Öffne es über das Startmenü.");
+            : MatSetupStep.Finish(F("{0} {1} ist installiert. Öffne es über das Startmenü.", "{0} {1} is installed. Open it from the Start menu.", AppInfo.DisplayName, AppInfo.Version));
         var version = isUninstall ? installedVersion ?? AppInfo.Version : AppInfo.Version;
         var window = new MatSetupWindow(new MatSetup(AppInfo.DisplayName, version, AppInfo.Channel, mode, steps, work)
         {
             Logo = Ui.Logo,
             WordMark = WordMark(),
-            InstalledVersion = installedVersion ?? "eine ältere Version",
+            InstalledVersion = installedVersion ?? T("eine ältere Version", "an older version"),
             Finish = finish,
-            DeleteDataText = "Auch meine Verbindungen und Zugangsdaten löschen",
-            DeleteDataDescription = "Verbindungen, Ordner, Zugangsdaten mit Passwörtern und Einstellungen auf diesem Computer. Ohne Haken bleiben sie für eine spätere Installation erhalten. Was in der MatCloud liegt, bleibt dort.",
+            DeleteDataText = T("Auch meine Verbindungen und Zugangsdaten löschen", "Also delete my connections and credentials"),
+            DeleteDataDescription = T("Verbindungen, Ordner, Zugangsdaten mit Passwörtern und Einstellungen auf diesem Computer. Ohne Haken bleiben sie für eine spätere Installation erhalten. Was in der MatCloud liegt, bleibt dort.", "Connections, folders, credentials with passwords and settings on this computer. Unchecked, they are kept for a later installation. What is in MatCloud stays there."),
         });
         return window;
     }
@@ -118,7 +118,7 @@ internal static class MatGateSetup
         var config = InstallerOptions.Config;
         if (config.Autostart is { } autostart)
         {
-            yield return MatSetupOption.Autostart("Mit „Anwendung ins Tray minimieren“ im Infobereich, sonst mit Fenster") with { IsOn = autostart.Default };
+            yield return MatSetupOption.Autostart(T("Mit „Anwendung ins Tray minimieren“ im Infobereich, sonst mit Fenster", "With “Minimize to tray” in the notification area, otherwise with the window")) with { IsOn = autostart.Default };
         }
 
         if (config.MinimizeToTray is { } tray)
@@ -128,18 +128,18 @@ internal static class MatGateSetup
 
         if (config.DesktopShortcut is { } shortcut)
         {
-            yield return MatSetupOption.DesktopShortcut("Ein Startmenü-Eintrag wird immer angelegt") with { IsOn = shortcut.Default };
+            yield return MatSetupOption.DesktopShortcut(T("Ein Startmenü-Eintrag wird immer angelegt", "A Start menu entry is always created")) with { IsOn = shortcut.Default };
         }
 
         if (config.AutomaticUpdates is { } updates)
         {
-            yield return MatSetupOption.AutomaticUpdates("Neue Versionen ohne Rückfrage, MatGate startet danach neu") with { IsOn = updates.Default };
+            yield return MatSetupOption.AutomaticUpdates(T("Neue Versionen ohne Rückfrage, MatGate startet danach neu", "New versions without asking, MatGate restarts afterwards")) with { IsOn = updates.Default };
         }
 
         if (config.CliPath is { } cliPath && OperatingSystem.IsWindows())
         {
-            yield return new MatSetupOption(CliOptionKey, "Befehlszeile matgate-cli zum PATH hinzufügen",
-                "Damit „matgate-cli“ in jeder Eingabeaufforderung und PowerShell bereitsteht", cliPath.Default);
+            yield return new MatSetupOption(CliOptionKey, T("Befehlszeile matgate-cli zum PATH hinzufügen", "Add the command line matgate-cli to the PATH"),
+                T("Damit „matgate-cli“ in jeder Eingabeaufforderung und PowerShell bereitsteht", "So that “matgate-cli” is ready in every command prompt and PowerShell"), cliPath.Default);
         }
 
         // MatGate opens no files: installer.json offers no file types, so there is no switch for them.
@@ -175,5 +175,5 @@ internal static class MatGateSetup
     }
 
     private static string UninstalledText(bool deleteData) =>
-        deleteData ? "Programm, Verbindungen und Zugangsdaten wurden entfernt." : "Das Programm wurde entfernt. Deine Verbindungen und Zugangsdaten bleiben erhalten.";
+        deleteData ? T("Programm, Verbindungen und Zugangsdaten wurden entfernt.", "The program, connections and credentials were removed.") : T("Das Programm wurde entfernt. Deine Verbindungen und Zugangsdaten bleiben erhalten.", "The program was removed. Your connections and credentials are kept.");
 }

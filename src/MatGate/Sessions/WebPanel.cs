@@ -58,7 +58,7 @@ public sealed class WebPanel : UserControl, ISessionPanel
     private readonly Button _back = Ui.Button("chevron-left", "");
     private readonly Button _forward = Ui.Button("chevron-right", "");
     private readonly Button _reload = Ui.Button("refresh", "");
-    private readonly Button _external = Ui.Button("external", "Im Browser öffnen");
+    private readonly Button _external = Ui.Button("external", T("Im Browser öffnen", "Open in browser"));
     private readonly Border _host = new();
     private IBrowser? _browser;
     private WebRelayProxy? _proxy;
@@ -67,8 +67,8 @@ public sealed class WebPanel : UserControl, ISessionPanel
     {
         _connection = connection;
         this.Use(BackgroundProperty, "Mat.Surface");
-        AutomationProperties.SetName(_address, "Adresse");
-        foreach (var (button, tip) in new[] { (_back, "Zurück"), (_forward, "Vor"), (_reload, "Neu laden") })
+        AutomationProperties.SetName(_address, T("Adresse", "Address"));
+        foreach (var (button, tip) in new[] { (_back, T("Zurück", "Back")), (_forward, T("Vor", "Forward")), (_reload, T("Neu laden", "Reload")) })
         {
             ToolTip.SetTip(button, tip);
             AutomationProperties.SetName(button, tip);
@@ -134,7 +134,7 @@ public sealed class WebPanel : UserControl, ISessionPanel
         await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(async () =>
         {
             _proxy = proxy;
-            var browser = BrowserFactory() ?? throw new BusinessException("Auf diesem System gibt es keinen eingebauten Browser – „Im Browser öffnen“ zeigt die Website.");
+            var browser = BrowserFactory() ?? throw new BusinessException(T("Auf diesem System gibt es keinen eingebauten Browser – „Im Browser öffnen“ zeigt die Website.", "This system has no built-in browser – “Open in browser” shows the website."));
             browser.AddressChanged += address => Ui.Post(() => _address.Text = address);
             browser.TitleChanged += title => Ui.Post(() => TitleChanged?.Invoke(title));
             _host.Child = browser.Control;

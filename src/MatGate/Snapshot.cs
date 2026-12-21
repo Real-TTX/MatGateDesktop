@@ -22,6 +22,9 @@ internal static class Snapshot
 {
     public const string Argument = "--snapshot";
 
+    /// <summary>"--language en" draws the pictures in English (German without it).</summary>
+    public const string LanguageArgument = "--language";
+
     /// <summary>What every picture shows as version, channel and computer.</summary>
     public const string Version = "1.0.0";
 
@@ -47,7 +50,7 @@ internal static class Snapshot
         "setup-welcome", "setup-options", "setup-progress", "setup-finish", "setup-update", "setup-uninstall",
         "main-connections",
         .. ConnectionTabs.Select(tab => $"main-connection-form-{tab}"),
-        "main-folders", "main-folder-form", "main-credentials", "main-credential-form", "main-matgate", "main-matgate-form", "main-matgate-connections", "main-matgate-connection-form", "main-desk", "main-desk-form", "main-desk-connection-form",
+        "main-folders", "main-folder-form", "main-credentials", "main-credential-form", "main-servers", "main-server-form", "main-server-connections", "main-matgate-connection-form", "main-desk-new", "main-desk-queue", "main-desk-computers", "main-desk-invites", "main-desk-connection-form",
         .. SettingsTabs.Select(tab => $"main-settings-{tab}"),
         "main-about", "main-folded", "toast",
     ];
@@ -73,11 +76,14 @@ internal static class Snapshot
         }
 
         var folder = Path.GetFullPath(args[index + 1]);
+        // the pictures are German (docs/images) unless "--language en" asks for the English ones, whatever the language of the machine
+        var language = Array.IndexOf(args, LanguageArgument) is var at and >= 0 && at + 1 < args.Length ? MatDesktop.MatLanguage.Normalize(args[at + 1]) ?? MatDesktop.MatLanguage.German : MatDesktop.MatLanguage.German;
         AppBuilder.Configure<App>()
             .UseSkia()
             .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false })
             .SetupWithoutStarting();
         AvaloniaSynchronizationContext.InstallIfNeeded();
+        App.ApplyLanguage(language);
 
         int exitCode;
         try
@@ -128,6 +134,8 @@ internal static class Snapshot
         {
             LibraryStore.Reset();
             SettingsStore.Reset();
+            // the setting Language is the one the pictures are drawn in (the row shows it chosen, without "Restart now")
+            SettingsService.Update(settings => settings with { Language = MatDesktop.MatLanguage.Setting });
             SampleData.Create();
             SampleData.CreateFilesWebDatabase();
             SampleData.CreateDesk();
@@ -179,10 +187,10 @@ internal static class Snapshot
                 return;
             }
 
-            run.Progress.Report(new MatSetupReport($"Installiere MatGate nach {ProgramFolder}", MatSetupStepState.Done));
-            run.Progress.Report(new MatSetupReport("Programmdatei kopiert", MatSetupStepState.Done));
-            run.Progress.Report(new MatSetupReport("Startmenü-Eintrag angelegt", MatSetupStepState.Done));
-            run.Progress.Report(new MatSetupReport("Autostart bei der Windows-Anmeldung eingerichtet", MatSetupStepState.Running, 65));
+            run.Progress.Report(new MatSetupReport(F("Installiere MatGate nach {0}", "Installing MatGate to {0}", ProgramFolder), MatSetupStepState.Done));
+            run.Progress.Report(new MatSetupReport(T("Programmdatei kopiert", "Program file copied"), MatSetupStepState.Done));
+            run.Progress.Report(new MatSetupReport(T("Startmenü-Eintrag angelegt", "Start menu entry created"), MatSetupStepState.Done));
+            run.Progress.Report(new MatSetupReport(T("Autostart bei der Windows-Anmeldung eingerichtet", "Start at Windows sign-in set up"), MatSetupStepState.Running, 65));
             await hold.Task;
         });
         window.Show();
@@ -205,12 +213,13 @@ internal static class Snapshot
 
     private static void RenderMainWindow(string folder, string theme, SnapshotReport report)
     {
-        // The tree of the menu the same in light and dark: Kunden › Müller GmbH open, and the Matgate with its Rechenzentrum.
+        // The tree of the menu the same in light and dark: Kunden › Müller GmbH open, the MatGate server and the MatDesk with their pages (the queues read).
         var settings = SettingsService.Remember(current => current with
         {
             TreeWidth = 270,
-            ExpandedFolders = [SampleData.CustomersFolderId, SampleData.MuellerFolderId, SampleData.MatgateAccountId, LibraryTreeRow.MatgateFolderId(SampleData.MatgateAccountId, "Rechenzentrum")],
+            ExpandedFolders = [SampleData.CustomersFolderId, SampleData.MuellerFolderId, SampleData.MatgateAccountId, SampleData.DeskAccountId, LibraryTreeRow.MatgateFolderId(SampleData.MatgateAccountId, "Rechenzentrum")],
         });
+        Task.Run(() => ServerSources.RefreshQueuesAsync()).GetAwaiter().GetResult();
         var window = new MainWindow();
         window.ShowFromTray();
         window.Width = settings.WindowWidth;
@@ -243,28 +252,33 @@ internal static class Snapshot
         Settle(window);
         Save(window, folder, $"main-credential-form-{theme}.png", report);
 
-        window.ShowMatgate();
+        window.ShowServers();
         Settle(window);
-        Save(window, folder, $"main-matgate-{theme}.png", report);
-        window.ShowMatgateForm(SampleData.MatgateAccountId);
+        Save(window, folder, $"main-servers-{theme}.png", report);
+        window.ShowServerForm(SampleData.MatgateAccountId);
         Settle(window);
-        Save(window, folder, $"main-matgate-form-{theme}.png", report);
-        window.MatgateForm.Layout.Tabs.SelectedIndex = 1;
+        Save(window, folder, $"main-server-form-{theme}.png", report);
+        window.ServerForm.Layout.Tabs.SelectedIndex = 1;
         Settle(window);
-        Save(window, folder, $"main-matgate-connections-{theme}.png", report);
-        window.MatgateForm.Layout.Tabs.SelectedIndex = 0;
+        Save(window, folder, $"main-server-connections-{theme}.png", report);
+        window.ServerForm.Layout.Tabs.SelectedIndex = 0;
         window.ShowMatgateConnectionForm(SampleData.MatgateAccountId, SampleData.MatgateSqlId);
         Settle(window);
         Save(window, folder, $"main-matgate-connection-form-{theme}.png", report);
         window.GoBack();
 
-        window.ShowDesk();
+        // The pages of a desk server (the MatDesk of the samples)
+        window.ShowDeskView(SampleData.DeskAccountId, DeskView.NewConnection);
+        window.DeskViewPage.DeskIdBox.Text = "482 915 307";
         Settle(window);
-        Save(window, folder, $"main-desk-{theme}.png", report);
-        window.ShowDeskForm(SampleData.DeskAccountId);
-        Settle(window);
-        Save(window, folder, $"main-desk-form-{theme}.png", report);
-        window.GoBack();
+        Save(window, folder, $"main-desk-new-{theme}.png", report);
+        foreach (var (view, name) in new[] { (DeskView.Queue, "queue"), (DeskView.Computers, "computers"), (DeskView.Invites, "invites") })
+        {
+            window.ShowDeskView(SampleData.DeskAccountId, view);
+            Settle(window, waitLonger: true);
+            Save(window, folder, $"main-desk-{name}-{theme}.png", report);
+        }
+
         window.ShowConnectionForm(SampleData.KasseHamburgId);
         window.ConnectionForm.DeskModeChoice.SelectedIndex = 1;
         Settle(window);
@@ -308,7 +322,7 @@ internal static class Snapshot
 
     private static void RenderToast(string folder, string theme, SnapshotReport report)
     {
-        var toast = MatNotification.Show("MatCloud", "Dieses Gerät wurde in der Cloud entfernt – bitte neu anmelden.", isWarning: true);
+        var toast = MatNotification.Show("MatCloud", T("Dieses Gerät wurde in der Cloud entfernt – bitte neu anmelden.", "This device was removed in the cloud – please sign in again."), isWarning: true);
         Settle(toast);
         Save(toast, folder, $"toast-{theme}.png", report);
         toast.Close();
@@ -326,7 +340,7 @@ internal static class Snapshot
             foreach (var running in new[] { false, true })
             {
                 var name = running ? $"tray-icon-{platform}-running.png" : $"tray-icon-{platform}.png";
-                var state = running ? MatState.Custom("2 Sitzungen offen", "--mat-accent", MatStateMark.Dot) : MatState.Running;
+                var state = running ? MatState.Custom(T("2 Sitzungen offen", "2 sessions open"), "--mat-accent", MatStateMark.Dot) : MatState.Running;
                 using var mark = Tray.TrayIcon.Mark(template);
                 File.WriteAllBytes(Path.Combine(folder, name), MatTrayIcons.Png(mark, state, template));
                 report.Written.Add(name);
@@ -365,8 +379,11 @@ internal static class Snapshot
         AutostartService.UseInMemoryEntry(true);
         TokenStore.UseMemoryForTests(true);
         AccessPolicy.UsePolicyReaderForTests(_ => false);
+        DeskServers.HandlerForTests = () => new SampleData.DeskServer();
         return new Restore(() =>
         {
+            DeskServers.HandlerForTests = null;
+            ServerSources.ForgetAllForTests();
             AccessPolicy.UsePolicyReaderForTests(null);
             TokenStore.UseMemoryForTests(false);
             AutostartService.UseInMemoryEntry(null);

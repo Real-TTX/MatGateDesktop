@@ -25,6 +25,9 @@ internal sealed class TestData : IDisposable
         AutostartService.UseInMemoryEntry(false);
         CloudClient.HandlerForTests = null;
         CloudSyncService.ResetForTests();
+        // the sample desk servers answer the pages of a desk server: nothing goes out
+        DeskServers.HandlerForTests = () => new SampleData.DeskServer();
+        ServerSources.ForgetAllForTests();
         LibraryStore.Reset();
         Ui.OpenExternalForTests = Opened.Add;
     }
@@ -39,6 +42,8 @@ internal sealed class TestData : IDisposable
         Ui.OpenExternalForTests = null;
         CloudSyncService.Stop();
         CloudClient.HandlerForTests = null;
+        DeskServers.HandlerForTests = null;
+        ServerSources.ForgetAllForTests();
         AccessPolicy.UsePolicyReaderForTests(null);
         AutostartService.UseInMemoryEntry(null);
         TokenStore.UseMemoryForTests(false);

@@ -76,12 +76,12 @@ public static class SettingsService
     {
         if (!Enum.IsDefined(settings.Theme) || !Enum.IsDefined(settings.OpenSessionIn))
         {
-            throw new BusinessException("Diese Auswahl gibt es nicht.");
+            throw new BusinessException(T("Diese Auswahl gibt es nicht.", "This choice does not exist."));
         }
 
         if (settings.SshTerminal.Length > 500)
         {
-            throw new BusinessException("Der Befehl für das Terminal ist zu lang.", nameof(AppSettings.SshTerminal));
+            throw new BusinessException(T("Der Befehl für das Terminal ist zu lang.", "The command for the terminal is too long."), nameof(AppSettings.SshTerminal));
         }
     }
 }

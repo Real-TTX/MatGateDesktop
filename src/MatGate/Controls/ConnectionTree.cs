@@ -24,10 +24,10 @@ public sealed class ConnectionTree : UserControl
 {
     private const double Indent = 16;
 
-    private readonly TextBox _search = new() { Watermark = "Bibliothek durchsuchen" };
+    private readonly TextBox _search = new() { Watermark = T("Bibliothek durchsuchen", "Search library") };
     private readonly ListBox _list = new() { SelectionMode = SelectionMode.Single };
-    private readonly Button _newConnection = IconButton("plus", "Neue Verbindung");
-    private readonly Button _newFolder = IconButton("folder", "Neuer Ordner");
+    private readonly Button _newConnection = IconButton("plus", T("Neue Verbindung", "New connection"));
+    private readonly Button _newFolder = IconButton("folder", T("Neuer Ordner", "New folder"));
     private readonly TextBlock _empty = new() { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(4, 8), IsVisible = false };
     private readonly HashSet<Guid> _expanded;
     private IReadOnlyList<LibraryTreeRow> _rows = [];
@@ -48,34 +48,62 @@ public sealed class ConnectionTree : UserControl
                 item.MinHeight = 30;
                 item.Margin = new Thickness(0, 0, 0, 1);
                 item.Padding = new Thickness(6, 0);
-                item.ContextMenu = MenuOf(data);
+                item.ContextMenu = data.Section is null && !data.IsAddServer ? MenuOf(data) : null;
+
+                // The head of a part is a label: not chosen, not clicked.
+                item.IsHitTestVisible = data.Section is null;
+                item.Focusable = data.Section is null;
+
                 AutomationProperties.SetName(item, data switch
                 {
-                    { Matgate: not null } => $"MatGate-Server {data.Name}, {data.Count} Verbindung(en)",
-                    { IsFolder: true } => $"Ordner {data.Name}, {data.Count} Verbindung(en)",
+                    { Source: { } source } => data.HasQueueCount
+                        ? F("{0} {1}, {2} wartend", "{0} {1}, {2} waiting", ServerSources.DisplayKind(source), data.Name, data.Count)
+                        : $"{ServerSources.DisplayKind(source)} {data.Name}",
+                    { DeskView: DeskView.Queue, HasQueueCount: true } => F("Warteschlange, {0} wartend", "Waiting queue, {0} waiting", data.Count),
+                    { IsFolder: true } => F("Ordner {0}, {1} Verbindung(en)", data.Count == 1 ? "Folder {0}, {1} connection" : "Folder {0}, {1} connections", data.Name, data.Count),
                     _ => data.Name,
                 });
             }
         };
-        AutomationProperties.SetName(_list, "Bibliothek");
+        AutomationProperties.SetName(_list, T("Bibliothek", "Library"));
         _list.Tapped += (_, e) =>
         {
+            switch (RowAt(e.Source))
+            {
+                case { DeskView: { } view, SourceId: { } sourceId }:
+                    Ui.MainOf(this)?.ShowDeskView(sourceId, view);
+                    return;
+                case { IsAddServer: true }:
+                    Ui.MainOf(this)?.ShowServerForm(null);
+                    return;
+            }
+
             if (RowAt(e.Source) is not { IsFolder: true } row || _list.ContainerFromIndex(IndexOf(row.Id)) is not ListBoxItem { Content: Control content })
             {
                 return;
             }
 
-            // The chevron opens and closes; the rest of the row of an own folder shows the folder (and opens it). A Matgate and its folders
-            // open and close with a click anywhere.
+            // The chevron opens and closes; the rest of the row of an own folder shows the folder (and opens it), of a server its page (and opens
+            // it). "Verbindungen" of a server and its folders open and close with a click anywhere.
             var onChevron = e.GetPosition(content).X < (row.Depth * Indent) + 18;
-            if (onChevron || !row.IsExpanded || row.Folder is null)
+            var showsPage = row.Folder is not null || row.Source is not null;
+            if (onChevron || !row.IsExpanded || !showsPage)
             {
                 Toggle(row);
             }
 
-            if (!onChevron && row.Folder is { } folder)
+            if (onChevron)
+            {
+                return;
+            }
+
+            if (row.Folder is { } folder)
             {
                 FolderChosen?.Invoke(this, folder.Id);
+            }
+            else if (row.Source is { } source)
+            {
+                Ui.MainOf(this)?.ShowServerForm(source.Id);
             }
         };
         _list.DoubleTapped += async (_, e) =>
@@ -96,7 +124,7 @@ public sealed class ConnectionTree : UserControl
         _newConnection.Click += (_, _) => Ui.MainOf(this)?.ShowConnectionForm(null, SelectedFolder);
         _newFolder.Click += (_, _) => Ui.MainOf(this)?.ShowFolderForm(null, SelectedFolder);
 
-        var title = Ui.Text("Bibliothek", "MatText.SectionTitle");
+        var title = Ui.Text(T("Bibliothek", "Library"), "MatText.SectionTitle");
         title.VerticalAlignment = VerticalAlignment.Center;
         var head = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto,Auto"), Margin = new Thickness(8, 0, 0, 10) };
         head.Children.Add(title);
@@ -114,11 +142,13 @@ public sealed class ConnectionTree : UserControl
             () =>
             {
                 LibraryService.Changed += OnChanged;
+                ServerSources.Changed += OnChanged;
                 SettingsService.Changed += OnSettingsChanged;
             },
             () =>
             {
                 LibraryService.Changed -= OnChanged;
+                ServerSources.Changed -= OnChanged;
                 SettingsService.Changed -= OnSettingsChanged;
             },
             Refresh);
@@ -201,6 +231,17 @@ public sealed class ConnectionTree : UserControl
         Refresh(folderId);
     }
 
+    /// <summary>Chooses a page of a desk server (opened from elsewhere): its server opens.</summary>
+    public void ChooseDeskView(Guid sourceId, DeskView view)
+    {
+        if (_expanded.Add(sourceId))
+        {
+            RememberExpanded();
+        }
+
+        Refresh(LibraryTreeRow.DeskViewId(sourceId, view));
+    }
+
     private int IndexOf(Guid id) => _rows.ToList().FindIndex(row => row.Id == id);
 
     private void Refresh(Guid? select)
@@ -219,15 +260,16 @@ public sealed class ConnectionTree : UserControl
         _newConnection.IsVisible = !locked;
         _newFolder.IsVisible = !locked;
         _empty.IsVisible = _rows.Count == 0;
-        _empty.Text = search.Trim().Length > 0 ? "Nichts gefunden." : "Noch keine Verbindungen. Lege mit + die erste an.";
+        _empty.Text = search.Trim().Length > 0 ? T("Nichts gefunden.", "Nothing found.") : T("Noch keine Verbindungen. Lege mit + die erste an.", "No connections yet. Create the first one with +.");
     }
 
     private void OnChanged(object? sender, EventArgs e) => Ui.Post(Refresh);
 
-    /// <summary>A Matgate signed in or out, renamed or its library read again: the tree follows (not for every remembered window size).</summary>
+    /// <summary>A server added, signed in or out, renamed or its library read again: the tree follows (not for every remembered window size).</summary>
     private void OnSettingsChanged(object? sender, AppSettings settings)
     {
-        var key = string.Join("|", settings.MatgateAccounts.Select(account => $"{account.Id}:{account.Name}:{account.IsSignedIn}:{account.LibraryFetched:O}"));
+        var key = string.Join("|", settings.MatgateAccounts.Select(account => $"{account.Id}:{account.Name}:{account.ServerUrl}:{account.IsSignedIn}:{account.LibraryFetched:O}")
+            .Concat(settings.DeskAccounts.Select(account => $"{account.Id}:{account.Name}:{account.ServerUrl}:{account.Kind}:{account.IsSignedIn}")));
         if (key != _matgateKey)
         {
             _matgateKey = key;
@@ -295,7 +337,15 @@ public sealed class ConnectionTree : UserControl
                 e.Handled = true;
                 await ConnectAsync(account, item);
                 break;
-            case Key.F2 when !AccessPolicy.IsConfigurationLocked && (!row.IsFromMatgate || row.Matgate is not null || row.MatgateItem is { CanEdit: true }):
+            case Key.Enter when row is { DeskView: { } view, SourceId: { } sourceId }:
+                e.Handled = true;
+                Ui.MainOf(this)?.ShowDeskView(sourceId, view);
+                break;
+            case Key.Enter when row.IsAddServer:
+                e.Handled = true;
+                Ui.MainOf(this)?.ShowServerForm(null);
+                break;
+            case Key.F2 when !AccessPolicy.IsConfigurationLocked && (row.Folder is not null || row.Connection is not null || row.Source is not null || row.MatgateItem is { CanEdit: true }):
                 e.Handled = true;
                 Edit(row);
                 break;
@@ -313,8 +363,8 @@ public sealed class ConnectionTree : UserControl
             case { Connection: { } connection }:
                 main?.ShowConnectionForm(connection.Id);
                 break;
-            case { Matgate: { } account }:
-                main?.ShowMatgateForm(account.Id);
+            case { Source: { } source }:
+                main?.ShowServerForm(source.Id);
                 break;
             case { MatgateItem: { } item, MatgateAccountId: { } accountId }:
                 main?.ShowMatgateConnectionForm(accountId, item.Id);
@@ -360,6 +410,50 @@ public sealed class ConnectionTree : UserControl
         }
     }
 
+    /// <summary>A server again: its library and its waiting queue.</summary>
+    private async Task RefreshSourceAsync(ServerSource source)
+    {
+        if (source is { HasLibrary: true, Matgate: { } account })
+        {
+            await RefreshMatgateAsync(account.Id);
+        }
+
+        if (source.HasDesk)
+        {
+            await RefreshQueueAsync(source.Id);
+        }
+    }
+
+    private async Task RefreshQueueAsync(Guid sourceId)
+    {
+        try
+        {
+            await ServerSources.RefreshQueueAsync(sourceId);
+        }
+        catch (BusinessException exception)
+        {
+            Show(exception.Message, InfoSeverity.Error);
+        }
+    }
+
+    private async Task SignInAsync(ServerSource source)
+    {
+        Ui.MainOf(this)?.ShowServerForm(source.Id);
+        if (Ui.MainOf(this)?.ServerForm is { } form)
+        {
+            await form.SignInAsync();
+        }
+    }
+
+    /// <summary>The icon of a page of a desk server.</summary>
+    public static string DeskViewIcon(DeskView view) => view switch
+    {
+        DeskView.NewConnection => "plus",
+        DeskView.Queue => "clock",
+        DeskView.Computers => "monitor",
+        _ => "mail",
+    };
+
     /// <summary>What the right mouse button offers for a folder or a connection, of the own library or of a Matgate.</summary>
     private ContextMenu MenuOf(LibraryTreeRow row)
     {
@@ -368,57 +462,83 @@ public sealed class ConnectionTree : UserControl
         var items = new List<Control>();
         if (row.Folder is { } folder)
         {
-            items.Add(Item("monitor", "Verbindungen zeigen", () => FolderChosen?.Invoke(this, folder.Id)));
+            items.Add(Item("monitor", T("Verbindungen zeigen", "Show connections"), () => FolderChosen?.Invoke(this, folder.Id)));
             if (!locked)
             {
-                items.Add(Item("plus", "Neue Verbindung hier", () => main()?.ShowConnectionForm(null, folder.Id)));
-                items.Add(Item("folder", "Neuer Unterordner", () => main()?.ShowFolderForm(null, folder.Id)));
+                items.Add(Item("plus", T("Neue Verbindung hier", "New connection here"), () => main()?.ShowConnectionForm(null, folder.Id)));
+                items.Add(Item("folder", T("Neuer Unterordner", "New subfolder"), () => main()?.ShowFolderForm(null, folder.Id)));
                 items.Add(new Separator());
-                items.Add(Item("edit", "Ordner bearbeiten", () => main()?.ShowFolderForm(folder.Id)));
-                items.Add(Item("trash", "Ordner löschen …", async () => await FolderForm.DeleteAsync(this, folder, Show)));
+                items.Add(Item("edit", T("Ordner bearbeiten", "Edit folder"), () => main()?.ShowFolderForm(folder.Id)));
+                items.Add(Item("trash", T("Ordner löschen …", "Delete folder …"), async () => await FolderForm.DeleteAsync(this, folder, Show)));
             }
         }
         else if (row.Connection is { } connection)
         {
-            items.Add(Item("play", "Verbinden", async () => await ConnectAsync(connection)));
+            items.Add(Item("play", T("Verbinden", "Connect"), async () => await ConnectAsync(connection)));
             if (!locked)
             {
-                items.Add(Item("edit", "Bearbeiten", () => main()?.ShowConnectionForm(connection.Id)));
-                items.Add(Item("copy", "Duplizieren", () => Run(() => main()?.ShowConnectionForm(LibraryService.DuplicateConnection(connection.Id).Id))));
-                items.Add(Item("star", connection.IsFavorite ? "Aus den Favoriten nehmen" : "Zu den Favoriten",
+                items.Add(Item("edit", T("Bearbeiten", "Edit"), () => main()?.ShowConnectionForm(connection.Id)));
+                items.Add(Item("copy", T("Duplizieren", "Duplicate"), () => Run(() => main()?.ShowConnectionForm(LibraryService.DuplicateConnection(connection.Id).Id))));
+                items.Add(Item("star", connection.IsFavorite ? T("Aus den Favoriten nehmen", "Remove from favorites") : T("Zu den Favoriten", "Add to favorites"),
                     () => Run(() => LibraryService.SetFavorite(connection.Id, !connection.IsFavorite))));
                 items.Add(new Separator());
-                items.Add(Item("trash", "Löschen …", async () => await ConnectionForm.DeleteAsync(this, connection, Show)));
+                items.Add(Item("trash", T("Löschen …", "Delete …"), async () => await ConnectionForm.DeleteAsync(this, connection, Show)));
             }
         }
 
-        else if (row.Matgate is { } account)
+        else if (row.Source is { } source)
         {
-            items.Add(Item("refresh", "Aktualisieren", async () => await RefreshMatgateAsync(account.Id)));
-            if (MatgateService.Library(account.Id)?.User is { CanCreate: true })
+            if (source.HasLibrary || source.HasDesk)
             {
-                items.Add(Item("plus", "Neu auf dem MatGate-Server …", () => main()?.ShowMatgateConnectionForm(account.Id, null)));
+                items.Add(Item("refresh", T("Aktualisieren", "Refresh"), async () => await RefreshSourceAsync(source)));
             }
 
-            items.Add(new Separator());
-            items.Add(Item("server", "MatGate-Server öffnen", () => main()?.ShowMatgateForm(account.Id)));
+            if (source is { HasLibrary: true, Matgate: { } account } && MatgateService.Library(account.Id)?.User is { CanCreate: true })
+            {
+                items.Add(Item("plus", T("Neu auf dem MatGate-Server …", "New on the MatGate server …"), () => main()?.ShowMatgateConnectionForm(account.Id, null)));
+            }
+
+            if (source.HasDesk)
+            {
+                items.Add(Item("share", T("Neue Verbindung (Desk-ID) …", "New connection (Desk ID) …"), () => main()?.ShowDeskView(source.Id, DeskView.NewConnection)));
+            }
+
+            if (!source.IsSignedIn && !AccessPolicy.IsMatgateDisabled)
+            {
+                items.Add(Item("login", T("Anmelden", "Sign in"), async () => await SignInAsync(source)));
+            }
+
+            if (items.Count > 0)
+            {
+                items.Add(new Separator());
+            }
+
+            items.Add(Item("server", T("Server öffnen", "Open server"), () => main()?.ShowServerForm(source.Id)));
+        }
+        else if (row is { DeskView: { } view, SourceId: { } sourceId })
+        {
+            items.Add(Item(DeskViewIcon(view), T("Öffnen", "Open"), () => main()?.ShowDeskView(sourceId, view)));
+            if (view == DeskView.Queue)
+            {
+                items.Add(Item("refresh", T("Aktualisieren", "Refresh"), async () => await RefreshQueueAsync(sourceId)));
+            }
         }
         else if (row is { MatgateItem: { } item, MatgateAccountId: { } accountId })
         {
-            items.Add(Item(item.IsWatchOnly ? "eye" : "play", item.IsWatchOnly ? "Ansehen" : "Verbinden", async () => await ConnectAsync(accountId, item)));
+            items.Add(Item(item.IsWatchOnly ? "eye" : "play", item.IsWatchOnly ? T("Ansehen", "View") : T("Verbinden", "Connect"), async () => await ConnectAsync(accountId, item)));
             if (item.CanEdit)
             {
-                items.Add(Item("edit", "Auf dem MatGate-Server bearbeiten …", () => main()?.ShowMatgateConnectionForm(accountId, item.Id)));
+                items.Add(Item("edit", T("Auf dem MatGate-Server bearbeiten …", "Edit on the MatGate server …"), () => main()?.ShowMatgateConnectionForm(accountId, item.Id)));
             }
 
             if (!locked && !item.IsWatchOnly && MatgateService.TakenOver(accountId, item.Id) is null)
             {
-                items.Add(Item("download", "In die eigene Bibliothek übernehmen", () => Run(() => MatgateService.TakeOver(accountId, item.Id))));
+                items.Add(Item("download", T("In die eigene Bibliothek übernehmen", "Take over into your own library"), () => Run(() => MatgateService.TakeOver(accountId, item.Id))));
             }
         }
         else if (row.MatgateAccountId is { } folderAccount)
         {
-            items.Add(Item("refresh", "Aktualisieren", async () => await RefreshMatgateAsync(folderAccount)));
+            items.Add(Item("refresh", T("Aktualisieren", "Refresh"), async () => await RefreshMatgateAsync(folderAccount)));
         }
 
         return new ContextMenu { ItemsSource = items };
@@ -449,10 +569,22 @@ public sealed class ConnectionTree : UserControl
         return item;
     }
 
-    /// <summary>A row: the indent of its depth, the chevron of a folder, its icon, the name and (folder) the number or (connection) the star.</summary>
+    /// <summary>
+    /// A row: the indent of its depth, the chevron of a folder, its icon, the name and (folder) the number, (connection) the star, (waiting queue, server)
+    /// the computers waiting. The head of a part is a small title.
+    /// </summary>
     private Control Row(LibraryTreeRow row)
     {
         var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,Auto,Auto,*,Auto"), Tag = row };
+        if (row.Section is not null)
+        {
+            var head = Ui.Text(row.Name.ToUpper(System.Globalization.CultureInfo.CurrentCulture), "MatText.Faint", MatTokens.Type.FsSm, FontWeight.SemiBold);
+            head.VerticalAlignment = VerticalAlignment.Center;
+            head.Margin = new Thickness(2, 10, 0, 0);
+            grid.Children.Add(Ui.Cell(head, 0, 3));
+            return grid;
+        }
+
         grid.Children.Add(new Border { Width = row.Depth * Indent });
         if (row.IsFolder && row.HasChildren)
         {
@@ -465,16 +597,30 @@ public sealed class ConnectionTree : UserControl
 
         var icon = row switch
         {
-            { Matgate: not null } => "server",
+            { Source.Kind: ServerSourceKind.Matgate } => "server",
+            { Source: not null } => "share",
+            { DeskView: { } view } => DeskViewIcon(view),
+            { IsAddServer: true } => "plus",
+            { IsLibraryRoot: true } => "list",
             { IsFolder: true } => row.IsExpanded ? "folder-open" : "folder",
             { Connection: { } own } => Protocols.Of(own.Protocol).Icon,
             { MatgateItem.ProtocolKind: { } protocol } => Protocols.Of(protocol).Icon,
             _ => "monitor",
         };
         grid.Children.Add(Ui.Cell(new MatIcon { Icon = icon, Size = 16, Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center }, 0, 2));
-        grid.Children.Add(Ui.Cell(new TextBlock { Text = row.Name, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center }, 0, 3));
+        var name = new TextBlock { Text = row.Name, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
+        if (row.IsAddServer || row.Source is { IsSignedIn: false })
+        {
+            name.Themed("MatText.Muted");
+        }
 
-        if (row.IsFolder)
+        grid.Children.Add(Ui.Cell(name, 0, 3));
+
+        if ((row.Source is not null || row.DeskView == DeskView.Queue) && row.HasQueueCount && (row.Count > 0 || row.DeskView == DeskView.Queue))
+        {
+            grid.Children.Add(Ui.Cell(Badge(row.Count), 0, 4));
+        }
+        else if (row.IsFolder && row.Source is null)
         {
             var count = Ui.Text(row.Count.ToString(System.Globalization.CultureInfo.CurrentCulture), "MatText.Faint");
             count.VerticalAlignment = VerticalAlignment.Center;
@@ -485,10 +631,13 @@ public sealed class ConnectionTree : UserControl
         {
             grid.Children.Add(Ui.Cell(new MatIcon { Icon = "star", Size = 12, IsFilled = true, Margin = new Thickness(8, 0, 2, 0), VerticalAlignment = VerticalAlignment.Center }, 0, 4));
         }
-
         else if (row.MatgateItem is { IsWatchOnly: true })
         {
             grid.Children.Add(Ui.Cell(new MatIcon { Icon = "eye", Size = 14, Margin = new Thickness(8, 0, 2, 0), VerticalAlignment = VerticalAlignment.Center }, 0, 4));
+        }
+        else if (row.Source is { IsSignedIn: false })
+        {
+            grid.Children.Add(Ui.Cell(new MatIcon { Icon = "login", Size = 14, Margin = new Thickness(8, 0, 2, 0), VerticalAlignment = VerticalAlignment.Center }, 0, 4));
         }
 
         if (row.Connection is { } connection)
@@ -500,18 +649,42 @@ public sealed class ConnectionTree : UserControl
             var address = item.Port > 0 ? $"{item.Host}:{item.Port}" : item.Host;
             var how = item switch
             {
-                { IsWatchOnly: true } => "Nur ansehen – als Sitzung auf dem MatGate-Server",
-                { HasStoredLogin: true } => "Der MatGate-Server meldet sich an – die Sitzung läuft dort",
-                _ => "Über den MatGate-Server",
+                { IsWatchOnly: true } => T("Nur ansehen – als Sitzung auf dem MatGate-Server", "View only – as a session on the MatGate server"),
+                { HasStoredLogin: true } => T("Der MatGate-Server meldet sich an – die Sitzung läuft dort", "The MatGate server signs in – the session runs there"),
+                _ => T("Über den MatGate-Server", "Via the MatGate server"),
             };
             ToolTip.SetTip(grid, string.Join("\n", new[] { address, how, item.Notes }.Where(text => text.Length > 0)));
         }
-        else if (row.Matgate is { } account)
+        else if (row.Source is { } source)
         {
-            ToolTip.SetTip(grid, $"{account.ServerUrl}\nangemeldet als {(account.DisplayName.Length > 0 ? account.DisplayName : account.UserName)}");
+            var state = source switch
+            {
+                { IsSignedIn: true } => F("angemeldet als {0}", "signed in as {0}", source.DisplayName),
+                { IsPartlySignedIn: true } => T("nicht ganz angemeldet – „Anmelden“ holt den Rest", "not fully signed in – “Sign in” does the rest"),
+                _ => T("nicht angemeldet", "not signed in"),
+            };
+            ToolTip.SetTip(grid, $"{ServerSources.DisplayKind(source)} · {source.ServerUrl}\n{state}");
         }
 
         return grid;
+    }
+
+    /// <summary>The number of computers waiting: a pill in the accent colour when there are any.</summary>
+    private static Control Badge(int count)
+    {
+        var text = new TextBlock { Text = count.ToString(System.Globalization.CultureInfo.CurrentCulture), FontSize = MatTokens.Type.FsSm, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center };
+        var badge = new Border { CornerRadius = new CornerRadius(999), Padding = new Thickness(7, 1), Margin = new Thickness(8, 0, 2, 0), VerticalAlignment = VerticalAlignment.Center, Child = text };
+        if (count > 0)
+        {
+            badge.Use(Border.BackgroundProperty, "Mat.AccentSoft");
+            text.Use(TextBlock.ForegroundProperty, "Mat.AccentText");
+        }
+        else
+        {
+            text.Themed("MatText.Faint");
+        }
+
+        return badge;
     }
 
     private static Button IconButton(string icon, string name)

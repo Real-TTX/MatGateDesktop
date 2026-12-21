@@ -19,10 +19,10 @@ using MatGate.Sessions;
 namespace MatGate;
 
 /// <summary>
-/// The main window: Verbindungen, Ordner, Zugangsdaten, Matgate, Desk, Einstellungen and About in one window (DESK-03/04). Forms open on top of a
+/// The main window: Verbindungen, Ordner, Zugangsdaten, Server (with the pages of a desk server), Einstellungen and About in one window (DESK-03/04). Forms open on top of a
 /// section and "Zurück" (or Esc) returns to where they were opened. Closing the window only hides it when "Anwendung ins Tray minimieren" is
 /// on: MatGate keeps running in the tray / menu bar (sessions stay open); off, closing it ends MatGate (TrayBehavior). The menu is the library as a tree (<see cref="LibraryNav"/>: a folder shows its connections) with
-/// the other sections below it. Keys: Ctrl/Cmd+1…5 the sections (2: the folder page), +, the settings, +B fold the menu, +N a new
+/// the other sections below it. Keys: Ctrl/Cmd+1…4 the sections (2: the folder page), +, the settings, +B fold the menu, +N a new
 /// connection, +F the search, Esc back.
 /// </summary>
 public partial class MainWindow : MatWindow
@@ -30,22 +30,20 @@ public partial class MainWindow : MatWindow
     private readonly ConnectionsPage _connections = new();
     private readonly Lazy<FoldersPage> _folders = new(() => new FoldersPage());
     private readonly Lazy<CredentialsPage> _credentials = new(() => new CredentialsPage());
-    private readonly Lazy<MatgatePage> _matgate = new(() => new MatgatePage());
-    private readonly Lazy<DeskPage> _desk = new(() => new DeskPage());
+    private readonly Lazy<ServersPage> _servers = new(() => new ServersPage());
+    private readonly Lazy<DeskViewPage> _deskView = new(() => new DeskViewPage());
     private readonly Lazy<SettingsPage> _settings = new(() => new SettingsPage());
     private readonly Lazy<AboutPage> _about = new(() => new AboutPage());
     private readonly ConnectionForm _connectionForm = new();
     private readonly FolderForm _folderForm = new();
     private readonly CredentialForm _credentialForm = new();
-    private readonly MatgateForm _matgateForm = new();
+    private readonly ServerForm _serverForm = new();
     private readonly MatgateConnectionForm _matgateConnectionForm = new();
-    private readonly DeskForm _deskForm = new();
     private readonly Stack<(Control Page, MatNavItem? Nav)> _history = new();
     private readonly DispatcherTimer _sessionTimer = new() { Interval = TimeSpan.FromSeconds(1) };
     private readonly MatNavItem _navConnections;
     private readonly MatNavItem _navCredentials;
-    private readonly MatNavItem _navMatgate;
-    private readonly MatNavItem _navDesk;
+    private readonly MatNavItem _navServers;
     private readonly MatNavItem _navSettings;
     private readonly Dictionary<SessionView, Button> _sessionTabs = [];
     private readonly Button _pageTab;
@@ -73,11 +71,10 @@ public partial class MainWindow : MatWindow
         _navConnections = Sidebar.ConnectionsItem;
         _navConnections.Shortcut = $"{command}+1";
         _navConnections.IsCurrent = true;
-        _navCredentials = new MatNavItem("key", "Zugangsdaten", $"{command}+3");
-        _navMatgate = new MatNavItem("server", "MatGate-Server", $"{command}+4");
-        _navDesk = new MatNavItem("share", "Desk", $"{command}+5");
-        _navSettings = new MatNavItem("settings", "Einstellungen", $"{command}+,");
-        Sidebar.Items.AddRange([_navCredentials, _navMatgate, _navDesk]);
+        _navCredentials = new MatNavItem("key", T("Zugangsdaten", "Credentials"), $"{command}+3");
+        _navServers = new MatNavItem("server", T("Server", "Servers"), $"{command}+4");
+        _navSettings = new MatNavItem("settings", T("Einstellungen", "Settings"), $"{command}+,");
+        Sidebar.Items.AddRange([_navCredentials, _navServers]);
         Sidebar.Settings = _navSettings;
         Sidebar.Version = AppInfo.Version;
         Sidebar.Channel = AppInfo.Channel;
@@ -109,14 +106,13 @@ public partial class MainWindow : MatWindow
         _connectionForm.Closed = message => Back(message, _connections.ShowMessage);
         _folderForm.Closed = message => Back(message, (text, severity) => _folders.Value.ShowMessage(text, severity));
         _credentialForm.Closed = message => Back(message, (text, severity) => _credentials.Value.ShowMessage(text, severity));
-        _matgateForm.Closed = message => Back(message, (text, severity) => _matgate.Value.ShowMessage(text, severity));
-        _deskForm.Closed = message => Back(message, (text, severity) => _desk.Value.ShowMessage(text, severity));
+        _serverForm.Closed = message => Back(message, ShowServerMessage);
         _matgateConnectionForm.Closed = message => Back(message, (text, severity) =>
         {
             // Opened from the Matgate form or from the tree of the menu: the message goes where it came back to.
-            if (PageHost.Content == _matgateForm)
+            if (PageHost.Content == _serverForm)
             {
-                _matgateForm.ShowLibraryMessage(text, severity);
+                _serverForm.ShowLibraryMessage(text, severity);
             }
             else if (PageHost.Content == _connections)
             {
@@ -174,9 +170,9 @@ public partial class MainWindow : MatWindow
 
     public CredentialsPage CredentialsPage => _credentials.Value;
 
-    public MatgatePage MatgatePage => _matgate.Value;
+    public ServersPage ServersPage => _servers.Value;
 
-    public DeskPage DeskPage => _desk.Value;
+    public DeskViewPage DeskViewPage => _deskView.Value;
 
     public SettingsPage SettingsPage => _settings.Value;
 
@@ -186,9 +182,8 @@ public partial class MainWindow : MatWindow
 
     public CredentialForm CredentialForm => _credentialForm;
 
-    public MatgateForm MatgateForm => _matgateForm;
+    public ServerForm ServerForm => _serverForm;
 
-    public DeskForm DeskForm => _deskForm;
 
     public MatgateConnectionForm MatgateConnectionForm => _matgateConnectionForm;
 
@@ -255,9 +250,7 @@ public partial class MainWindow : MatWindow
 
     public void ShowCredentials() => ShowSection(_navCredentials, _credentials.Value);
 
-    public void ShowMatgate() => ShowSection(_navMatgate, _matgate.Value);
-
-    public void ShowDesk() => ShowSection(_navDesk, _desk.Value);
+    public void ShowServers() => ShowSection(_navServers, _servers.Value);
 
     public void ShowSettings(string? tab = null)
     {
@@ -295,16 +288,19 @@ public partial class MainWindow : MatWindow
         Push(_credentialForm);
     }
 
-    public void ShowMatgateForm(Guid? accountId)
+    /// <summary>The form of a server (null: "Server hinzufügen"); the tree chooses the server.</summary>
+    public void ShowServerForm(Guid? sourceId)
     {
-        _matgateForm.Load(accountId);
-        Push(_matgateForm);
+        _serverForm.Load(sourceId);
+        Push(_serverForm);
     }
 
-    public void ShowDeskForm(Guid? accountId)
+    /// <summary>A page of a desk server (Neue Verbindung, Warteschlange, Meine Computer, Einladungen), chosen in the tree of the menu.</summary>
+    public void ShowDeskView(Guid sourceId, DeskView view)
     {
-        _deskForm.Load(accountId);
-        Push(_deskForm);
+        _deskView.Value.Load(sourceId, view);
+        ShowSection(null, _deskView.Value);
+        Sidebar.Tree.ChooseDeskView(ServerSources.Find(sourceId)?.Id ?? sourceId, view);
     }
 
     /// <summary>A connection IN a Matgate (null: a new one there), opened from the Matgate form's tab "Verbindungen".</summary>
@@ -327,6 +323,23 @@ public partial class MainWindow : MatWindow
         Sidebar.Select(nav);
         PageHost.Content = page;
         ShowPage();
+    }
+
+    // A message of the server form goes where it came back to: the servers page, else the connections.
+    private void ShowServerMessage(string text, InfoSeverity severity)
+    {
+        if (PageHost.Content == _servers.Value)
+        {
+            _servers.Value.ShowMessage(text, severity);
+        }
+        else if (PageHost.Content == _deskView.Value)
+        {
+            _deskView.Value.ShowMessage(text, severity);
+        }
+        else if (PageHost.Content == _connections)
+        {
+            _connections.ShowMessage(text, severity);
+        }
     }
 
     private void Back(string? message, Action<string, InfoSeverity> show)
@@ -476,8 +489,8 @@ public partial class MainWindow : MatWindow
     /// <summary>The tab of the page: what the menu shows.</summary>
     private Button PageTab()
     {
-        var tab = new Button { Padding = new Thickness(10, 6), Content = new IconLabel { Icon = "home", Text = "Übersicht" } }.Themed("MatButton.Ghost");
-        AutomationProperties.SetName(tab, "Übersicht");
+        var tab = new Button { Padding = new Thickness(10, 6), Content = new IconLabel { Icon = "home", Text = T("Übersicht", "Overview") } }.Themed("MatButton.Ghost");
+        AutomationProperties.SetName(tab, T("Übersicht", "Overview"));
         tab.Click += (_, _) => ShowPage();
         return tab;
     }
@@ -490,8 +503,8 @@ public partial class MainWindow : MatWindow
     {
         var dot = new Ellipse { Width = 7, Height = 7, VerticalAlignment = VerticalAlignment.Center };
         var close = new Button { Padding = new Thickness(3), Content = new MatIcon { Icon = "x", Size = 12 } }.Themed("MatButton.Icon");
-        AutomationProperties.SetName(close, $"{view.Connection.Name} schließen");
-        ToolTip.SetTip(close, "Sitzung schließen");
+        AutomationProperties.SetName(close, F("{0} schließen", "Close {0}", view.Connection.Name));
+        ToolTip.SetTip(close, T("Sitzung schließen", "Close session"));
         close.Click += async (_, e) =>
         {
             e.Handled = true;
@@ -614,11 +627,7 @@ public partial class MainWindow : MatWindow
                 break;
             case Key.D4 when withCommand:
                 e.Handled = true;
-                ShowMatgate();
-                break;
-            case Key.D5 when withCommand:
-                e.Handled = true;
-                ShowDesk();
+                ShowServers();
                 break;
             case Key.OemComma when withCommand:
                 e.Handled = true;
@@ -653,13 +662,9 @@ public partial class MainWindow : MatWindow
         {
             ShowCredentials();
         }
-        else if (item == _navMatgate)
+        else if (item == _navServers)
         {
-            ShowMatgate();
-        }
-        else if (item == _navDesk)
-        {
-            ShowDesk();
+            ShowServers();
         }
         else
         {
@@ -677,7 +682,7 @@ public partial class MainWindow : MatWindow
             return;
         }
 
-        SessionText.Text = open.Count == 1 ? $"{open[0].Connection.Name} · {open[0].StateText}" : $"{open.Count} Sitzungen offen";
+        SessionText.Text = open.Count == 1 ? $"{open[0].Connection.Name} · {open[0].StateText}" : F("{0} Sitzungen offen", "{0} sessions open", open.Count);
         SessionIcon.Icon = open.Count == 1 ? Protocols.Of(open[0].Connection.Protocol).Icon : "layers";
         ToolTip.SetTip(SessionStatus, string.Join("\n", open.Select(view => $"{view.Connection.Name} – {view.StateText}")));
     }
@@ -732,12 +737,12 @@ public partial class MainWindow : MatWindow
         var status = CloudSyncService.Status;
         (CloudText.Text, var dot) = status.State switch
         {
-            CloudState.Online => ($"Abgeglichen · {cloud.UserName}", "Mat.Success"),
-            CloudState.Syncing => ("Gleiche ab …", "Mat.Accent"),
-            CloudState.Connecting => ("Verbinde …", "Mat.Accent"),
-            CloudState.Offline => ("MatCloud nicht erreichbar", "Mat.Warning"),
-            CloudState.SignedOut => ("Abgemeldet – neu anmelden", "Mat.Danger"),
-            _ => cloud.IsConnected ? ("MatCloud verbunden", "Mat.Success") : ("Mit MatCloud verbinden", (string?)null),
+            CloudState.Online => (F("Abgeglichen · {0}", "Synced · {0}", cloud.UserName), "Mat.Success"),
+            CloudState.Syncing => (T("Gleiche ab …", "Syncing …"), "Mat.Accent"),
+            CloudState.Connecting => (T("Verbinde …", "Connecting …"), "Mat.Accent"),
+            CloudState.Offline => (T("MatCloud nicht erreichbar", "MatCloud not reachable"), "Mat.Warning"),
+            CloudState.SignedOut => (T("Abgemeldet – neu anmelden", "Signed out – sign in again"), "Mat.Danger"),
+            _ => cloud.IsConnected ? (T("MatCloud verbunden", "MatCloud connected"), "Mat.Success") : (T("Mit MatCloud verbinden", "Connect to MatCloud"), (string?)null),
         };
         CloudDot.IsVisible = dot is not null;
         if (dot is not null)
@@ -745,7 +750,7 @@ public partial class MainWindow : MatWindow
             CloudDot.Use(Shape.FillProperty, dot);
         }
 
-        var tip = status.LastSync is { } last ? $"{status.Message} (zuletzt {last.ToLocalTime():HH:mm:ss})" : status.Message;
+        var tip = status.LastSync is { } last ? F("{0} (zuletzt {1:HH:mm:ss})", "{0} (last at {1:T})", status.Message, last.ToLocalTime()) : status.Message;
         ToolTip.SetTip(CloudStatus, IsSidebarCollapsed ? $"{CloudText.Text}\n{tip}" : tip);
         AutomationProperties.SetName(CloudStatus, CloudText.Text);
     }

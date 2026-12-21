@@ -13,6 +13,8 @@ internal static class Program
     [STAThread]
     public static int Main(string[] args)
     {
+        // "Jetzt neu starten" of the setting Language: the new process waits until the old one has ended (single instance).
+        args = MatDesktop.MatRestart.WaitForPrevious(args);
         // First of all: no error ends MatGate without a report (and on Windows a message box).
         var isSnapshot = args.Contains(Snapshot.Argument);
         MatGate.Core.Infrastructure.ProblemReports.Install(showMessageBox: !args.Contains(SelfTest.Argument) && !isSnapshot);

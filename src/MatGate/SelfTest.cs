@@ -23,6 +23,8 @@ internal static class SelfTest
 
     public static async Task<int> RunAsync(string reportPath)
     {
+        // the self test checks the German texts, whatever the language of the machine
+        App.ApplyLanguage(MatDesktop.MatLanguage.German);
         var report = new StringBuilder($"MatGate {AppInfo.Version} self test, data folder {AppPaths.DataDirectory}{Environment.NewLine}");
         var failures = 0;
 
@@ -167,9 +169,9 @@ internal static class SelfTest
             Ensure(window.CredentialsPage.List.ItemCount > 0, "no credentials listed");
             window.ShowCredentialForm(SampleData.AdminCredentialId);
             await Settle();
-            window.ShowMatgate();
+            window.ShowServers();
             await Settle();
-            window.ShowMatgateForm(SampleData.MatgateAccountId);
+            window.ShowServerForm(SampleData.MatgateAccountId);
             await Settle();
             window.ShowSettings();
             await Settle();

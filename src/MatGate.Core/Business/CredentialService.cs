@@ -41,28 +41,28 @@ public static class CredentialService
         var name = credential.Name.Trim();
         if (name.Length == 0)
         {
-            throw new BusinessException("Bitte geben Sie den Zugangsdaten einen Namen.", nameof(StoredCredential.Name));
+            throw new BusinessException(T("Bitte geben Sie den Zugangsdaten einen Namen.", "Please give the credentials a name."), nameof(StoredCredential.Name));
         }
 
         if (name.Length > LibraryService.MaxNameLength)
         {
-            throw new BusinessException($"Der Name darf höchstens {LibraryService.MaxNameLength} Zeichen lang sein.", nameof(StoredCredential.Name));
+            throw new BusinessException(F("Der Name darf höchstens {0} Zeichen lang sein.", "The name can be at most {0} characters long.", LibraryService.MaxNameLength), nameof(StoredCredential.Name));
         }
 
         if (credential.UserName.Trim().Length == 0)
         {
-            throw new BusinessException("Bitte geben Sie den Benutzernamen an.", nameof(StoredCredential.UserName));
+            throw new BusinessException(T("Bitte geben Sie den Benutzernamen an.", "Please enter the user name."), nameof(StoredCredential.UserName));
         }
 
         if (newPassword is { Length: > 1024 })
         {
-            throw new BusinessException("Das Passwort ist zu lang.", "Password");
+            throw new BusinessException(T("Das Passwort ist zu lang.", "The password is too long."), "Password");
         }
 
         var data = LibraryStore.Read();
         if (data.Credentials.Any(item => item.Id != credential.Id && string.Equals(item.Name, name, StringComparison.CurrentCultureIgnoreCase)))
         {
-            throw new BusinessException($"Zugangsdaten mit dem Namen „{name}“ gibt es schon.", nameof(StoredCredential.Name));
+            throw new BusinessException(F("Zugangsdaten mit dem Namen „{0}“ gibt es schon.", "Credentials named “{0}” already exist.", name), nameof(StoredCredential.Name));
         }
 
         var existing = data.Credentials.FirstOrDefault(item => item.Id == credential.Id);
@@ -103,7 +103,7 @@ public static class CredentialService
     public static void Delete(Guid id)
     {
         AccessPolicy.EnsureConfigurationEditable();
-        var credential = Find(id) ?? throw new BusinessException("Diese Zugangsdaten gibt es nicht mehr.");
+        var credential = Find(id) ?? throw new BusinessException(T("Diese Zugangsdaten gibt es nicht mehr.", "These credentials no longer exist."));
         var now = AppClock.UtcNow;
         LibraryStore.Update(library =>
         {
@@ -147,7 +147,7 @@ public static class CredentialService
     public static void RememberPassword(Guid id, string password)
     {
         AccessPolicy.EnsurePasswordsAllowed();
-        var credential = Find(id) ?? throw new BusinessException("Diese Zugangsdaten gibt es nicht mehr.");
+        var credential = Find(id) ?? throw new BusinessException(T("Diese Zugangsdaten gibt es nicht mehr.", "These credentials no longer exist."));
         StorePassword(id, password);
         if (!credential.HasPassword)
         {

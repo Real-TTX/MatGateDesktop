@@ -35,12 +35,12 @@ public sealed partial class SessionView : UserControl, IScreenHost, ISshHost
     private readonly TextBlock _state = new() { VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
     private readonly StatePill _pill = new();
     private readonly TextBlock _overlay = new() { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap, MaxWidth = 520, TextAlignment = TextAlignment.Center };
-    private readonly Button _reconnect = Ui.Button("refresh", "Neu verbinden", "MatButton.Primary");
+    private readonly Button _reconnect = Ui.Button("refresh", T("Neu verbinden", "Reconnect"), "MatButton.Primary");
     private readonly Border _overlayCard = new() { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, CornerRadius = new CornerRadius(12), BorderThickness = new Thickness(1), Padding = new Thickness(28, 22), IsVisible = false };
-    private readonly Button _secureAttention = Ui.Button("keyboard", "Strg+Alt+Entf");
-    private readonly Button _fullScreen = Ui.Button("zoom-in", "Vollbild");
+    private readonly Button _secureAttention = Ui.Button("keyboard", T("Strg+Alt+Entf", "Ctrl+Alt+Del"));
+    private readonly Button _fullScreen = Ui.Button("zoom-in", T("Vollbild", "Full screen"));
     private readonly Button _dock = new();
-    private readonly Button _disconnect = Ui.Button("power", "Trennen", "MatButton.Danger");
+    private readonly Button _disconnect = Ui.Button("power", T("Trennen", "Disconnect"), "MatButton.Danger");
     private readonly DispatcherTimer _resizeTimer = new() { Interval = TimeSpan.FromMilliseconds(400) };
     private int _resizeTries;
     private readonly HashSet<PhysicalKey> _keysDown = [];
@@ -84,9 +84,9 @@ public sealed partial class SessionView : UserControl, IScreenHost, ISshHost
         _secureAttention.IsVisible = connection.Protocol is ConnectionProtocol.Rdp or ConnectionProtocol.Desk;
         _fullScreen.Click += (_, _) => ToggleFullScreen();
         _dock.Click += (_, _) => DockRequested?.Invoke(this, EventArgs.Empty);
-        _disconnect.Click += (_, _) => Stop("Getrennt.");
+        _disconnect.Click += (_, _) => Stop(T("Getrennt.", "Disconnected."));
         IsDocked = false;
-        AutomationProperties.SetName(_surface, $"Bildschirm von {connection.Name}");
+        AutomationProperties.SetName(_surface, F("Bildschirm von {0}", "Screen of {0}", connection.Name));
 
         // The bar above the session (Matgate's session toolbar): state, name and the way it goes; Anzeige, Ton, Strg+Alt+Entf, Vollbild,
         // Abdocken, Trennen. Below it the status bar (SessionView.Status).
@@ -262,8 +262,8 @@ public sealed partial class SessionView : UserControl, IScreenHost, ISshHost
         set
         {
             _isDocked = value;
-            _dock.Content = new IconLabel { Icon = value ? "external" : "sidebar", Text = value ? "Abdocken" : "Andocken" };
-            ToolTip.SetTip(_dock, value ? "In einem eigenen Fenster zeigen" : "Als Tab ins Hauptfenster");
+            _dock.Content = new IconLabel { Icon = value ? "external" : "sidebar", Text = value ? T("Abdocken", "Undock") : T("Andocken", "Dock") };
+            ToolTip.SetTip(_dock, value ? T("In einem eigenen Fenster zeigen", "Show in a window of its own") : T("Als Tab ins Hauptfenster", "As a tab in the main window"));
         }
     }
 
@@ -314,8 +314,8 @@ public sealed partial class SessionView : UserControl, IScreenHost, ISshHost
     /// SessionHub.ConfirmExitAsync); true: disconnect.
     /// </summary>
     internal static Task<bool> AskDisconnectAsync(Window? owner, IReadOnlyList<string> names) => names.Count == 1
-        ? ConfirmDialog.AskAsync(owner, "Sitzung trennen?", $"Die Verbindung zu „{names[0]}“ wird getrennt. Auf dem Server laufen die Programme weiter.", "Trennen")
-        : ConfirmDialog.AskAsync(owner, "Sitzungen trennen?", $"Die Verbindungen zu {string.Join(", ", names.Select(name => $"„{name}“"))} werden getrennt. Auf den Servern laufen die Programme weiter.", "Trennen");
+        ? ConfirmDialog.AskAsync(owner, T("Sitzung trennen?", "Disconnect session?"), F("Die Verbindung zu „{0}“ wird getrennt. Auf dem Server laufen die Programme weiter.", "The connection to “{0}” will be disconnected. The programs keep running on the server.", names[0]), T("Trennen", "Disconnect"))
+        : ConfirmDialog.AskAsync(owner, T("Sitzungen trennen?", "Disconnect sessions?"), F("Die Verbindungen zu {0} werden getrennt. Auf den Servern laufen die Programme weiter.", "The connections to {0} will be disconnected. The programs keep running on the servers.", string.Join(", ", names.Select(name => F("„{0}“", "“{0}”", name)))), T("Trennen", "Disconnect"));
 
     /// <summary>Ends the session for good (its tab or window closes).</summary>
     public void Shutdown() => Stop(null);
@@ -342,7 +342,7 @@ public sealed partial class SessionView : UserControl, IScreenHost, ISshHost
         _reconnect.IsVisible = false;
         _localNetworkSettings.IsVisible = false;
         ResetDesk(true);
-        ShowState("Verbinde …", "refresh", Tone.Accent, $"Verbinde mit {Protocols.Address(_connection)} …");
+        ShowState(T("Verbinde …", "Connecting…"), "refresh", Tone.Accent, F("Verbinde mit {0} …", "Connecting to {0}…", Protocols.Address(_connection)));
         _ = Task.Run(async () =>
         {
             // macOS: first through its "Lokales Netzwerk" (SessionView.LocalNetwork) - without it every direct connection there fails at once.
@@ -377,20 +377,20 @@ public sealed partial class SessionView : UserControl, IScreenHost, ISshHost
             RequestDraw();
             Ui.Post(() =>
             {
-                ShowState("Verbunden", "check", Tone.Success, null);
+                ShowState(T("Verbunden", "Connected"), "check", Tone.Success, null);
                 StartStatus();
                 _surface.Focus();
                 _ = SyncClipboardAsync();
             });
             var reason = await backend.RunAsync(token);
-            Ui.Post(() => Ended(reason is { Length: > 0 } ? $"Die Sitzung wurde beendet: {SessionMessages.German(reason)}" : "Die Sitzung wurde beendet."));
+            Ui.Post(() => Ended(reason is { Length: > 0 } ? F("Die Sitzung wurde beendet: {0}", "The session ended: {0}", SessionMessages.German(reason)) : T("Die Sitzung wurde beendet.", "The session ended.")));
         }
         catch (OperationCanceledException)
         {
             if (IsDesk && !token.IsCancellationRequested)
             {
                 // The user gave up at the password question.
-                Ui.Post(() => Ended("Abgebrochen."));
+                Ui.Post(() => Ended(T("Abgebrochen.", "Canceled.")));
             }
         }
         catch (DeskDeniedException exception)
@@ -403,7 +403,7 @@ public sealed partial class SessionView : UserControl, IScreenHost, ISshHost
         {
             Log.Warning($"Session {_connection.Id}: {exception.GetType().Name}: {exception.Message}");
             Ui.Post(() => Ended(exception is System.Net.Sockets.SocketException
-                ? $"{Protocols.Address(_connection)} ist nicht erreichbar ({exception.Message})."
+                ? F("{0} ist nicht erreichbar ({1}).", "{0} is not reachable ({1}).", Protocols.Address(_connection), exception.Message)
                 : SessionMessages.German(exception.Message)));
         }
         finally
@@ -442,18 +442,18 @@ public sealed partial class SessionView : UserControl, IScreenHost, ISshHost
             _isConnected = true;
             Ui.Post(() =>
             {
-                ShowState("Verbunden", "check", Tone.Success, null);
+                ShowState(T("Verbunden", "Connected"), "check", Tone.Success, null);
                 session.Resize(terminal.Columns, terminal.Rows); // the tab may have changed its size while signing in
                 terminal.Focus();
             });
             var reason = await session.RunAsync(token);
-            Ui.Post(() => Ended(reason is { Length: > 0 } ? $"Die Sitzung wurde beendet: {SessionMessages.German(reason)}" : "Die Sitzung wurde beendet."));
+            Ui.Post(() => Ended(reason is { Length: > 0 } ? F("Die Sitzung wurde beendet: {0}", "The session ended: {0}", SessionMessages.German(reason)) : T("Die Sitzung wurde beendet.", "The session ended.")));
         }
         catch (OperationCanceledException)
         {
             if (!token.IsCancellationRequested)
             {
-                Ui.Post(() => Ended("Die Anmeldung wurde abgebrochen."));
+                Ui.Post(() => Ended(T("Die Anmeldung wurde abgebrochen.", "The sign-in was canceled.")));
             }
         }
         catch (Exception exception) when (exception is BusinessException or IOException or System.Net.Sockets.SocketException
@@ -486,12 +486,15 @@ public sealed partial class SessionView : UserControl, IScreenHost, ISshHost
     {
         var address = port == 22 ? host : $"{host}:{port}";
         return await Dispatcher.UIThread.InvokeAsync(() => previous is null
-            ? ConfirmDialog.AskAsync(Ui.WindowOf(this), "Neuer SSH-Server",
-                $"Diese App kennt {address} noch nicht. Der Server zeigt diesen Schlüssel:\n\n{algorithm}\n{fingerprint}\n\nVergleiche ihn mit dem Schlüssel des Servers (ssh-keygen -lf). Wenn du ihm vertraust, merkt die App ihn sich.",
-                "Vertrauen und verbinden")
-            : ConfirmDialog.AskAsync(Ui.WindowOf(this), "Der Schlüssel des Servers hat sich geändert",
-                $"{address} zeigt einen anderen Schlüssel als beim letzten Mal ({previous.TrustedAt.ToLocalTime():dd.MM.yyyy}):\n\nvorher {previous.Algorithm} {previous.Fingerprint}\njetzt {algorithm} {fingerprint}\n\nWurde der Server neu eingerichtet, ist das in Ordnung. Sonst liest vielleicht jemand mit: dann nicht verbinden.",
-                "Neuen Schlüssel annehmen", isDestructive: true));
+            ? ConfirmDialog.AskAsync(Ui.WindowOf(this), T("Neuer SSH-Server", "New SSH server"),
+                F("Diese App kennt {0} noch nicht. Der Server zeigt diesen Schlüssel:\n\n{1}\n{2}\n\nVergleiche ihn mit dem Schlüssel des Servers (ssh-keygen -lf). Wenn du ihm vertraust, merkt die App ihn sich.",
+                    "This app does not know {0} yet. The server shows this key:\n\n{1}\n{2}\n\nCompare it with the server’s key (ssh-keygen -lf). If you trust it, the app remembers it.", address, algorithm, fingerprint),
+                T("Vertrauen und verbinden", "Trust and connect"))
+            : ConfirmDialog.AskAsync(Ui.WindowOf(this), T("Der Schlüssel des Servers hat sich geändert", "The server’s key has changed"),
+                F("{0} zeigt einen anderen Schlüssel als beim letzten Mal ({1:d}):\n\nvorher {2} {3}\njetzt {4} {5}\n\nWurde der Server neu eingerichtet, ist das in Ordnung. Sonst liest vielleicht jemand mit: dann nicht verbinden.",
+                    "{0} shows a different key than last time ({1:d}):\n\nbefore {2} {3}\nnow {4} {5}\n\nIf the server was set up again, that is fine. Otherwise someone may be listening in: then do not connect.",
+                    address, previous.TrustedAt.ToLocalTime(), previous.Algorithm, previous.Fingerprint, algorithm, fingerprint),
+                T("Neuen Schlüssel annehmen", "Accept the new key"), isDestructive: true));
     }
 
     /// <summary>Files, databases, websites: the panel connects (asking to sign in when it must) and works until the session ends.</summary>
@@ -504,7 +507,7 @@ public sealed partial class SessionView : UserControl, IScreenHost, ISshHost
             _isConnected = true;
             Ui.Post(() =>
             {
-                ShowState("Verbunden", "check", Tone.Success, null);
+                ShowState(T("Verbunden", "Connected"), "check", Tone.Success, null);
                 panel.FocusPanel();
             });
             await Task.Delay(Timeout.Infinite, token);
@@ -513,7 +516,7 @@ public sealed partial class SessionView : UserControl, IScreenHost, ISshHost
         {
             if (!token.IsCancellationRequested)
             {
-                Ui.Post(() => Ended("Die Anmeldung wurde abgebrochen."));
+                Ui.Post(() => Ended(T("Die Anmeldung wurde abgebrochen.", "The sign-in was canceled.")));
             }
         }
         catch (BusinessException exception)
@@ -560,7 +563,7 @@ public sealed partial class SessionView : UserControl, IScreenHost, ISshHost
         _fetching?.Cancel();
         _reconnect.IsVisible = true;
         ResetDesk(false);
-        ShowState("Getrennt", "x-circle", Tone.Muted, message);
+        ShowState(T("Getrennt", "Disconnected"), "x-circle", Tone.Muted, message);
     }
 
     private void ShowState(string word, string icon, Tone tone, string? overlay)
@@ -740,7 +743,7 @@ public sealed partial class SessionView : UserControl, IScreenHost, ISshHost
     {
         if (state == "clipfailed")
         {
-            Ui.Post(() => _state.Text = $"Die Zwischenablage kam nicht in der Sitzung an.");
+            Ui.Post(() => _state.Text = T("Die Zwischenablage kam nicht in der Sitzung an.", "The clipboard did not reach the session."));
             return;
         }
 

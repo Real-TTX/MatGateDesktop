@@ -26,6 +26,7 @@ internal sealed class TestData : IDisposable
         CloudClient.HandlerForTests = null;
         MatgateService.HandlerForTests = null;
         DeskServers.HandlerForTests = null;
+        ServerSources.ForgetAllForTests();
         MatgateRelay.ConnectForTests = null;
         CloudSyncService.ResetForTests();
     }
@@ -40,6 +41,7 @@ internal sealed class TestData : IDisposable
         CloudClient.HandlerForTests = null;
         MatgateService.HandlerForTests = null;
         DeskServers.HandlerForTests = null;
+        ServerSources.ForgetAllForTests();
         AccessPolicy.UsePolicyReaderForTests(null);
         TokenStore.UseMemoryForTests(false);
         CloudHandoff.Folder = CloudHandoff.DefaultFolder();

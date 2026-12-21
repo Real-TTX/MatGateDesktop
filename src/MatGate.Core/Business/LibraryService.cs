@@ -128,7 +128,7 @@ public static partial class LibraryService
         var keyStored = newPrivateKey is null ? SshKeys.IsStored(normalized.Id) : newPrivateKey.Length > 0;
         if (keyStored && normalized.KeyFile.Length > 0)
         {
-            throw new BusinessException("Entweder eine Schlüsseldatei oder ein eingetragener Schlüssel – bitte eines davon leeren.", nameof(RemoteConnection.KeyFile));
+            throw new BusinessException(T("Entweder eine Schlüsseldatei oder ein eingetragener Schlüssel – bitte eines davon leeren.", "Either a key file or an entered key – please clear one of them."), nameof(RemoteConnection.KeyFile));
         }
 
         var now = AppClock.UtcNow;
@@ -153,8 +153,8 @@ public static partial class LibraryService
     /// <summary>A copy named "… (Kopie)" in the same folder (with the key stored for the original).</summary>
     public static RemoteConnection DuplicateConnection(Guid id)
     {
-        var original = FindConnection(id) ?? throw new BusinessException("Diese Verbindung gibt es nicht mehr.");
-        var name = original.Name + " (Kopie)";
+        var original = FindConnection(id) ?? throw new BusinessException(T("Diese Verbindung gibt es nicht mehr.", "This connection no longer exists."));
+        var name = original.Name + T(" (Kopie)", " (copy)");
         return SaveConnection(original with { Id = Guid.NewGuid(), Name = name.Length > MaxNameLength ? name[..MaxNameLength] : name, LastUsed = null, IsFavorite = false },
             SshKeys.Stored(original.Id));
     }
@@ -174,7 +174,7 @@ public static partial class LibraryService
 
         if (!removed)
         {
-            throw new BusinessException("Diese Verbindung gibt es nicht mehr.");
+            throw new BusinessException(T("Diese Verbindung gibt es nicht mehr.", "This connection no longer exists."));
         }
 
         SshKeys.Store(id, "");
@@ -183,7 +183,7 @@ public static partial class LibraryService
 
     public static void SetFavorite(Guid id, bool isFavorite)
     {
-        var connection = FindConnection(id) ?? throw new BusinessException("Diese Verbindung gibt es nicht mehr.");
+        var connection = FindConnection(id) ?? throw new BusinessException(T("Diese Verbindung gibt es nicht mehr.", "This connection no longer exists."));
         SaveConnection(connection with { IsFavorite = isFavorite });
     }
 
@@ -211,31 +211,31 @@ public static partial class LibraryService
         var name = folder.Name.Trim();
         if (name.Length == 0)
         {
-            throw new BusinessException("Bitte geben Sie dem Ordner einen Namen.", nameof(RemoteFolder.Name));
+            throw new BusinessException(T("Bitte geben Sie dem Ordner einen Namen.", "Please give the folder a name."), nameof(RemoteFolder.Name));
         }
 
         if (name.Length > MaxNameLength)
         {
-            throw new BusinessException($"Der Name darf höchstens {MaxNameLength} Zeichen lang sein.", nameof(RemoteFolder.Name));
+            throw new BusinessException(F("Der Name darf höchstens {0} Zeichen lang sein.", "The name can be at most {0} characters long.", MaxNameLength), nameof(RemoteFolder.Name));
         }
 
         if (folder.ParentId is { } parentId)
         {
             if (data.Folders.All(item => item.Id != parentId))
             {
-                throw new BusinessException("Den übergeordneten Ordner gibt es nicht mehr.", nameof(RemoteFolder.ParentId));
+                throw new BusinessException(T("Den übergeordneten Ordner gibt es nicht mehr.", "The parent folder no longer exists."), nameof(RemoteFolder.ParentId));
             }
 
             if (FolderAndChildren(data.Folders, folder.Id).Contains(parentId))
             {
-                throw new BusinessException("Ein Ordner kann nicht in sich selbst liegen.", nameof(RemoteFolder.ParentId));
+                throw new BusinessException(T("Ein Ordner kann nicht in sich selbst liegen.", "A folder cannot be inside itself."), nameof(RemoteFolder.ParentId));
             }
         }
 
         if (data.Folders.Any(item => item.Id != folder.Id && item.ParentId == folder.ParentId
             && string.Equals(item.Name, name, StringComparison.CurrentCultureIgnoreCase)))
         {
-            throw new BusinessException($"Den Ordner „{name}“ gibt es hier schon.", nameof(RemoteFolder.Name));
+            throw new BusinessException(F("Den Ordner „{0}“ gibt es hier schon.", "The folder “{0}” already exists here.", name), nameof(RemoteFolder.Name));
         }
 
         var now = AppClock.UtcNow;
@@ -254,7 +254,7 @@ public static partial class LibraryService
     public static void DeleteFolder(Guid id)
     {
         AccessPolicy.EnsureConfigurationEditable();
-        var folder = FindFolder(id) ?? throw new BusinessException("Diesen Ordner gibt es nicht mehr.");
+        var folder = FindFolder(id) ?? throw new BusinessException(T("Diesen Ordner gibt es nicht mehr.", "This folder no longer exists."));
         var now = AppClock.UtcNow;
         LibraryStore.Update(library =>
         {
@@ -445,29 +445,29 @@ public static partial class LibraryService
     {
         if (!Enum.IsDefined(connection.Protocol))
         {
-            throw new BusinessException("Dieses Protokoll gibt es nicht.", nameof(RemoteConnection.Protocol));
+            throw new BusinessException(T("Dieses Protokoll gibt es nicht.", "This protocol does not exist."), nameof(RemoteConnection.Protocol));
         }
 
         if (connection.Name.Length == 0)
         {
-            throw new BusinessException("Bitte geben Sie der Verbindung einen Namen.", nameof(RemoteConnection.Name));
+            throw new BusinessException(T("Bitte geben Sie der Verbindung einen Namen.", "Please give the connection a name."), nameof(RemoteConnection.Name));
         }
 
         if (connection.Protocol.KindOf() == ConnectionKind.Web
             && (!Uri.TryCreate(connection.Url, UriKind.Absolute, out var url) || url.Scheme is not ("http" or "https") || url.Host.Length == 0))
         {
-            throw new BusinessException(connection.Url.Length == 0 ? "Bitte geben Sie die Adresse der Website an." : "Die Adresse ist keine Website (https://…).", nameof(RemoteConnection.Url));
+            throw new BusinessException(connection.Url.Length == 0 ? T("Bitte geben Sie die Adresse der Website an.", "Please enter the address of the website.") : T("Die Adresse ist keine Website (https://…).", "The address is not a website (https://…)."), nameof(RemoteConnection.Url));
         }
 
         if (connection.Url.Length > 2000 || connection.RootPath.Length > 500 || connection.Database.Length > 128)
         {
-            throw new BusinessException("Adresse, Ordner oder Datenbank sind zu lang.",
+            throw new BusinessException(T("Adresse, Ordner oder Datenbank sind zu lang.", "The address, folder or database is too long."),
                 connection.Url.Length > 2000 ? nameof(RemoteConnection.Url) : connection.RootPath.Length > 500 ? nameof(RemoteConnection.RootPath) : nameof(RemoteConnection.Database));
         }
 
         if (connection.Name.Length > MaxNameLength)
         {
-            throw new BusinessException($"Der Name darf höchstens {MaxNameLength} Zeichen lang sein.", nameof(RemoteConnection.Name));
+            throw new BusinessException(F("Der Name darf höchstens {0} Zeichen lang sein.", "The name can be at most {0} characters long.", MaxNameLength), nameof(RemoteConnection.Name));
         }
 
         if (connection.Protocol.IsDesk())
@@ -478,47 +478,47 @@ public static partial class LibraryService
 
         if (connection.Host.Length == 0)
         {
-            throw new BusinessException("Bitte geben Sie die Adresse (Rechnername oder IP) an.", nameof(RemoteConnection.Host));
+            throw new BusinessException(T("Bitte geben Sie die Adresse (Rechnername oder IP) an.", "Please enter the address (host name or IP)."), nameof(RemoteConnection.Host));
         }
 
         if (connection.Host.Length > 253 || !HostRegex().IsMatch(connection.Host))
         {
-            throw new BusinessException("Die Adresse ist ungültig (Rechnername, IPv4 oder IPv6, ohne Leerzeichen und ohne Port).", nameof(RemoteConnection.Host));
+            throw new BusinessException(T("Die Adresse ist ungültig (Rechnername, IPv4 oder IPv6, ohne Leerzeichen und ohne Port).", "The address is not valid (host name, IPv4 or IPv6, without spaces and without a port)."), nameof(RemoteConnection.Host));
         }
 
         if (connection.Port is < 0 or > 65535)
         {
-            throw new BusinessException("Der Port muss zwischen 1 und 65535 liegen (leer: Standard).", nameof(RemoteConnection.Port));
+            throw new BusinessException(T("Der Port muss zwischen 1 und 65535 liegen (leer: Standard).", "The port must be between 1 and 65535 (empty: default)."), nameof(RemoteConnection.Port));
         }
 
         if (connection.UserName.Length > 256 || connection.Domain.Length > 256)
         {
-            throw new BusinessException("Benutzername und Domäne dürfen höchstens 256 Zeichen lang sein.", nameof(RemoteConnection.UserName));
+            throw new BusinessException(T("Benutzername und Domäne dürfen höchstens 256 Zeichen lang sein.", "The user name and domain can be at most 256 characters long."), nameof(RemoteConnection.UserName));
         }
 
         if (connection.Protocol.HasKeyFile() && connection.UserName.Any(character => char.IsWhiteSpace(character) || character is '@' or '"' or '\''))
         {
-            throw new BusinessException("Der Benutzername für SSH darf keine Leerzeichen, @ oder Anführungszeichen enthalten.", nameof(RemoteConnection.UserName));
+            throw new BusinessException(T("Der Benutzername für SSH darf keine Leerzeichen, @ oder Anführungszeichen enthalten.", "The user name for SSH cannot contain spaces, @ or quotation marks."), nameof(RemoteConnection.UserName));
         }
 
         if (connection.Notes.Length > 4000)
         {
-            throw new BusinessException("Die Notiz darf höchstens 4000 Zeichen lang sein.", nameof(RemoteConnection.Notes));
+            throw new BusinessException(T("Die Notiz darf höchstens 4000 Zeichen lang sein.", "The note can be at most 4000 characters long."), nameof(RemoteConnection.Notes));
         }
 
         if (connection.Resolution is not ("auto" or "native") && !ResolutionRegex().IsMatch(connection.Resolution))
         {
-            throw new BusinessException("Auflösung: „auto“, „native“ oder Breite x Höhe (z. B. 1920x1080).", nameof(RemoteConnection.Resolution));
+            throw new BusinessException(T("Auflösung: „auto“, „native“ oder Breite x Höhe (z. B. 1920x1080).", "Resolution: “auto”, “native” or width x height (e.g. 1920x1080)."), nameof(RemoteConnection.Resolution));
         }
 
         if (connection.FolderId is { } folderId && data.Folders.All(folder => folder.Id != folderId))
         {
-            throw new BusinessException("Diesen Ordner gibt es nicht mehr.", nameof(RemoteConnection.FolderId));
+            throw new BusinessException(T("Diesen Ordner gibt es nicht mehr.", "This folder no longer exists."), nameof(RemoteConnection.FolderId));
         }
 
         if (connection.CredentialId is { } credentialId && data.Credentials.All(credential => credential.Id != credentialId))
         {
-            throw new BusinessException("Diese Zugangsdaten gibt es nicht mehr.", nameof(RemoteConnection.CredentialId));
+            throw new BusinessException(T("Diese Zugangsdaten gibt es nicht mehr.", "These credentials no longer exist."), nameof(RemoteConnection.CredentialId));
         }
 
         if (connection.Via == ConnectVia.Matgate)
@@ -526,13 +526,13 @@ public static partial class LibraryService
             AccessPolicy.EnsureMatgateAllowed();
             if (connection.MatgateAccountId is not { } accountId || SettingsService.Get().MatgateAccounts.All(account => account.Id != accountId))
             {
-                throw new BusinessException("Bitte wählen Sie den MatGate-Server, über den verbunden wird.", nameof(RemoteConnection.MatgateAccountId));
+                throw new BusinessException(T("Bitte wählen Sie den MatGate-Server, über den verbunden wird.", "Please choose the MatGate server to connect through."), nameof(RemoteConnection.MatgateAccountId));
             }
 
             // Matgate opens only host and port of one of its connections (no open proxy): which one, is part of the connection.
             if (connection.MatgateConnectionId is null)
             {
-                throw new BusinessException("Bitte wählen Sie die Verbindung auf dem MatGate-Server, über die verbunden wird.", nameof(RemoteConnection.MatgateConnectionId));
+                throw new BusinessException(T("Bitte wählen Sie die Verbindung auf dem MatGate-Server, über die verbunden wird.", "Please choose the connection on the MatGate server to connect through."), nameof(RemoteConnection.MatgateConnectionId));
             }
         }
     }
@@ -543,7 +543,7 @@ public static partial class LibraryService
         AccessPolicy.EnsureMatgateAllowed();
         if (DeskApi.ParseId(connection.Host) is null)
         {
-            throw new BusinessException("Die Desk-ID hat neun Ziffern (zum Beispiel 123 456 789).", "DeskId");
+            throw new BusinessException(T("Die Desk-ID hat neun Ziffern (zum Beispiel 123 456 789).", "The Desk ID has nine digits (for example 123 456 789)."), "DeskId");
         }
 
         // An account of another computer (the connection came with the cloud) may stay as it is while the rest of the connection changes.
@@ -551,7 +551,7 @@ public static partial class LibraryService
             && stored.DeskAccountId == connection.DeskAccountId && stored.DeskServerUrl == connection.DeskServerUrl);
         if (DeskServers.Resolve(connection.DeskAccountId, connection.DeskServerUrl) is null && !keptAsItCame)
         {
-            throw new BusinessException("Bitte wählen Sie das Desk-Konto, auf dem diese Desk-ID liegt (Desk › Desk-Server hinzufügen).", nameof(RemoteConnection.DeskAccountId));
+            throw new BusinessException(T("Bitte wählen Sie das Desk-Konto, auf dem diese Desk-ID liegt (Server › Server hinzufügen).", "Please choose the desk account this Desk ID belongs to (Servers › Add server)."), nameof(RemoteConnection.DeskAccountId));
         }
     }
 

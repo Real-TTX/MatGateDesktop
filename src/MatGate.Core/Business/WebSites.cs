@@ -25,7 +25,7 @@ public static class WebSites
     public static Uri StartAddress(RemoteConnection connection) =>
         Uri.TryCreate(LibraryService.WebAddress(connection.Url.Length > 0 ? connection.Url : connection.Host), UriKind.Absolute, out var url)
             ? url
-            : throw new BusinessException("Die Adresse der Website ist ungültig.", nameof(RemoteConnection.Url));
+            : throw new BusinessException(T("Die Adresse der Website ist ungültig.", "The address of the website is not valid."), nameof(RemoteConnection.Url));
 
     /// <summary>The login for HTTP Basic (asked by the browser on a 401): the connection's saved user and password, if there are.</summary>
     public static (string UserName, string Password)? BasicCredentials(RemoteConnection connection)

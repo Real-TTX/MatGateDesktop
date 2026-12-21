@@ -36,14 +36,14 @@ public sealed class RowsDocument : UserControl
         SelectionMode = DataGridSelectionMode.Extended,
     };
     private readonly TextBlock _status = new() { VerticalAlignment = VerticalAlignment.Center };
-    private readonly Button _previous = Ui.Button("chevron-left", "Zurück");
-    private readonly Button _next = Ui.Button("chevron-right", "Weiter");
-    private readonly Button _reload = Ui.Button("refresh", "Neu lesen");
-    private readonly Button _add = Ui.Button("plus", "Neue Zeile");
-    private readonly Button _remove = Ui.Button("trash", "Zeile löschen");
-    private readonly Button _preview = Ui.Button("code", "Vorschau");
-    private readonly Button _save = Ui.Button("save", "Speichern", "MatButton.Primary");
-    private readonly Button _discard = Ui.Button("x", "Verwerfen");
+    private readonly Button _previous = Ui.Button("chevron-left", T("Zurück", "Back"));
+    private readonly Button _next = Ui.Button("chevron-right", T("Weiter", "Next"));
+    private readonly Button _reload = Ui.Button("refresh", T("Neu lesen", "Reload"));
+    private readonly Button _add = Ui.Button("plus", T("Neue Zeile", "New row"));
+    private readonly Button _remove = Ui.Button("trash", T("Zeile löschen", "Delete row"));
+    private readonly Button _preview = Ui.Button("code", T("Vorschau", "Preview"));
+    private readonly Button _save = Ui.Button("save", T("Speichern", "Save"), "MatButton.Primary");
+    private readonly Button _discard = Ui.Button("x", T("Verwerfen", "Discard"));
     private readonly List<EditRow> _deleted = [];
     private DbTableInfo? _info;
     private IReadOnlyList<string> _columns = [];
@@ -152,8 +152,8 @@ public sealed class RowsDocument : UserControl
     private void ShowStatus()
     {
         var changes = _rows.Count(row => row.IsChanged || row.IsNew) + _deleted.Count;
-        var range = _rows.Count == 0 ? "keine Zeilen" : $"Zeilen {_offset + 1:N0}–{_offset + _rows.Count(row => !row.IsNew):N0}{(_total is { } total ? $" von {total:N0}" : "")}";
-        _status.Text = range + (changes > 0 ? $" · {changes} Änderungen nicht gespeichert" : "") + (_isTable && !IsEditable ? " · ohne Primärschlüssel nur zum Lesen" : "");
+        var range = _rows.Count == 0 ? T("keine Zeilen", "no rows") : F("Zeilen {0:N0}–{1:N0}", "Rows {0:N0}–{1:N0}", _offset + 1, _offset + _rows.Count(row => !row.IsNew)) + (_total is { } total ? F(" von {0:N0}", " of {0:N0}", total) : "");
+        _status.Text = range + (changes > 0 ? F(" · {0} Änderungen nicht gespeichert", changes == 1 ? " · {0} change not saved" : " · {0} changes not saved", changes) : "") + (_isTable && !IsEditable ? T(" · ohne Primärschlüssel nur zum Lesen", " · read only without a primary key") : "");
         _previous.IsEnabled = _offset > 0;
         _next.IsEnabled = _total is { } all ? _offset + PageSize < all : _rows.Count >= PageSize;
     }
@@ -230,8 +230,8 @@ public sealed class RowsDocument : UserControl
         try
         {
             var statements = _session.RowStatements(_schema, _table, _info!, Changes());
-            await Dialogs.ConfirmDialog.ShowMessageAsync(Ui.WindowOf(this), "Diese Anweisungen laufen beim Speichern",
-                statements.Count == 0 ? "Nichts geändert." : string.Join(Environment.NewLine, statements.Select(statement => statement.Preview)));
+            await Dialogs.ConfirmDialog.ShowMessageAsync(Ui.WindowOf(this), T("Diese Anweisungen laufen beim Speichern", "These statements run when you save"),
+                statements.Count == 0 ? T("Nichts geändert.", "Nothing changed.") : string.Join(Environment.NewLine, statements.Select(statement => statement.Preview)));
         }
         catch (BusinessException exception)
         {
@@ -251,7 +251,7 @@ public sealed class RowsDocument : UserControl
             }
 
             var count = await Task.Run(() => _session.ApplyRowsAsync(_database, _info!, statements, _owner.Token));
-            _owner.Show($"{count} Zeilen gespeichert.", InfoSeverity.Success);
+            _owner.Show(F("{0} Zeilen gespeichert.", count == 1 ? "{0} row saved." : "{0} rows saved.", count), InfoSeverity.Success);
             await LoadAsync(_offset);
         }
         catch (BusinessException exception)

@@ -19,7 +19,7 @@ dunkles Indigo **#2E2496** (Durchgang) und **#2E2690** (Wolke), das Tor mit dem 
 cd tools && npm install && node render-icons.js
 ```
 
-Das Skript rendert mit dem installierten Microsoft Edge (headless) und schreibt zusätzlich
+Das Skript rendert mit Playwrights Headless-Shell (nie Edge oder Chrome unter Windows) und schreibt zusätzlich
 `src/MatGate/Assets/*` (matgate.ico, Tray-Icons, Logos).
 Die macOS-Varianten `png/matgate-mac-*.png` halten Apples Rand um die Kachel ein; `scripts/package-macos.sh` baut daraus das `.icns`.
 Das Logo liegt außerdem in der MatCloud (`src/MatCloud/wwwroot/img/apps/matgate*`).

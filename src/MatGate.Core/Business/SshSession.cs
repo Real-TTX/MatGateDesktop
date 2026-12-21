@@ -46,7 +46,7 @@ public sealed class SshSession : IAsyncDisposable
     {
         if (connection.Protocol != ConnectionProtocol.Ssh)
         {
-            throw new BusinessException("Nur SSH-Verbindungen öffnen ein Terminal.");
+            throw new BusinessException(T("Nur SSH-Verbindungen öffnen ein Terminal.", "Only SSH connections open a terminal."));
         }
 
         _connection = connection;
@@ -80,7 +80,7 @@ public sealed class SshSession : IAsyncDisposable
             cancellationToken.ThrowIfCancellationRequested();
             if (userName.Length == 0 || (password.Length == 0 && (needsKeyPassphrase || attempt > 0)))
             {
-                var answer = await _host.AskAsync(userName, needsKeyPassphrase ? "Passphrase des Schlüssels" : "Passwort", refused, _canRemember)
+                var answer = await _host.AskAsync(userName, needsKeyPassphrase ? T("Passphrase des Schlüssels", "Passphrase of the key") : T("Passwort", "Password"), refused, _canRemember)
                              ?? throw new OperationCanceledException(cancellationToken);
                 (userName, password) = (answer.UserName.Trim(), answer.Password);
                 _typed = answer;
@@ -110,12 +110,12 @@ public sealed class SshSession : IAsyncDisposable
             catch (SshAuthenticationException)
             {
                 client.Dispose();
-                throw new BusinessException("Die Anmeldung wurde abgelehnt: Benutzer, Passwort oder Schlüssel stimmen nicht.");
+                throw new BusinessException(T("Die Anmeldung wurde abgelehnt: Benutzer, Passwort oder Schlüssel stimmen nicht.", "The sign-in was declined: the user, password or key is wrong."));
             }
             catch (Exception exception) when (exception is SocketException or SshOperationTimeoutException or ProxyException)
             {
                 client.Dispose();
-                throw new BusinessException($"{Address} ist nicht erreichbar ({exception.Message}).");
+                throw new BusinessException(F("{0} ist nicht erreichbar ({1}).", "{0} is not reachable ({1}).", Address, exception.Message));
             }
             catch
             {
@@ -283,8 +283,8 @@ public sealed class SshSession : IAsyncDisposable
         if (!trusted)
         {
             _hostKeyRefused = check == HostKeyCheck.Changed
-                ? "Der Schlüssel des Servers hat sich geändert und wurde nicht angenommen: nicht verbunden."
-                : "Der Schlüssel des Servers wurde nicht angenommen: nicht verbunden.";
+                ? T("Der Schlüssel des Servers hat sich geändert und wurde nicht angenommen: nicht verbunden.", "The server’s key has changed and was not accepted: not connected.")
+                : T("Der Schlüssel des Servers wurde nicht angenommen: nicht verbunden.", "The server’s key was not accepted: not connected.");
             return false;
         }
 

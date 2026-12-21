@@ -9,8 +9,8 @@ namespace MatGate.Core.Business;
 /// <summary>What an import did.</summary>
 public sealed record ImportResult(int Folders, int Connections, int Credentials, int Skipped)
 {
-    public string Summary => $"{Connections} Verbindung(en), {Folders} Ordner und {Credentials} Zugangsdaten übernommen"
-        + (Skipped > 0 ? $", {Skipped} schon vorhanden" : "") + ".";
+    public string Summary => F("{0} Verbindung(en), {1} Ordner und {2} Zugangsdaten übernommen", "{0} connection(s), {1} folder(s) and {2} credentials imported", Connections, Folders, Credentials)
+        + (Skipped > 0 ? F(", {0} schon vorhanden", ", {0} already there", Skipped) : "") + ".";
 }
 
 /// <summary>
@@ -48,7 +48,7 @@ public static class TransferService
         AccessPolicy.EnsureConfigurationEditable();
         if (!File.Exists(path))
         {
-            throw new BusinessException("Die Datei gibt es nicht.");
+            throw new BusinessException(T("Die Datei gibt es nicht.", "The file does not exist."));
         }
 
         return path.EndsWith(".rdp", StringComparison.OrdinalIgnoreCase) ? ImportRdp(path) : ImportOwn(path);
@@ -68,7 +68,7 @@ public static class TransferService
 
         if (file is null || file.Format != "thixgate")
         {
-            throw new BusinessException("Das ist keine Datei von MatGate (*.thixgate.json) und keine RDP-Datei.");
+            throw new BusinessException(T("Das ist keine Datei von MatGate (*.thixgate.json) und keine RDP-Datei.", "That is neither a MatGate file (*.thixgate.json) nor an RDP file."));
         }
 
         var data = LibraryStore.Read();
@@ -161,7 +161,7 @@ public static class TransferService
         var address = values.GetValueOrDefault("full address") ?? "";
         if (address.Length == 0)
         {
-            throw new BusinessException("Die RDP-Datei nennt keinen Server („full address“).");
+            throw new BusinessException(T("Die RDP-Datei nennt keinen Server („full address“).", "The RDP file names no server (“full address”)."));
         }
 
         var (host, port) = SplitAddress(address);

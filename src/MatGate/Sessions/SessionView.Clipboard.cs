@@ -60,7 +60,7 @@ public sealed partial class SessionView
                 {
                     _clipFingerprint = fingerprint;
                     local.ClipLocalFiles(paths, paste);
-                    ClipboardNote = paths.Count == 1 ? "1 Datei in der Zwischenablage der Sitzung" : $"{paths.Count} Dateien in der Zwischenablage der Sitzung";
+                    ClipboardNote = paths.Count == 1 ? T("1 Datei in der Zwischenablage der Sitzung", "1 file on the session’s clipboard") : F("{0} Dateien in der Zwischenablage der Sitzung", "{0} files on the session’s clipboard", paths.Count);
                     return true;
                 }
 
@@ -81,7 +81,7 @@ public sealed partial class SessionView
                         backend.Clip("screen.clip.begin", new JsonObject { ["id"] = id, ["kind"] = "image", ["paste"] = paste, ["files"] = new JsonArray(new JsonObject { ["name"] = "bild.bmp" }) }, default);
                         backend.Clip("screen.clip.chunk", EngineJson(new JsonObject { ["id"] = id, ["index"] = 0, ["offset"] = 0 }), dib);
                         backend.Clip("screen.clip.end", new JsonObject { ["id"] = id }, default);
-                        ClipboardNote = "Bild in der Zwischenablage der Sitzung";
+                        ClipboardNote = T("Bild in der Zwischenablage der Sitzung", "Picture on the session’s clipboard");
                         return true;
                     }
                 }
@@ -96,7 +96,7 @@ public sealed partial class SessionView
                 {
                     _clipFingerprint = fingerprint;
                     backend.Clip("screen.clip.set", new JsonObject { ["paste"] = paste }, Encoding.UTF8.GetBytes(text));
-                    ClipboardNote = "Text in der Zwischenablage der Sitzung";
+                    ClipboardNote = T("Text in der Zwischenablage der Sitzung", "Text on the session’s clipboard");
                     return true;
                 }
             }
@@ -121,7 +121,7 @@ public sealed partial class SessionView
         {
             case "text":
                 var text = Encoding.UTF8.GetString(payload.Span);
-                Ui.Post(() => _ = SetLocalAsync(clipboard => clipboard.SetTextAsync(text), "text:" + text, "Text aus der Sitzung in der Zwischenablage"));
+                Ui.Post(() => _ = SetLocalAsync(clipboard => clipboard.SetTextAsync(text), "text:" + text, T("Text aus der Sitzung in der Zwischenablage", "Text from the session on the clipboard")));
                 break;
             case "image":
                 var bmp = payload.ToArray();
@@ -131,7 +131,7 @@ public sealed partial class SessionView
                     {
                         var bitmap = new Bitmap(new MemoryStream(bmp));
                         var (_, fingerprint) = Dib(bitmap);
-                        _ = SetLocalAsync(clipboard => clipboard.SetBitmapAsync(bitmap), fingerprint, "Bild aus der Sitzung in der Zwischenablage");
+                        _ = SetLocalAsync(clipboard => clipboard.SetBitmapAsync(bitmap), fingerprint, T("Bild aus der Sitzung in der Zwischenablage", "Picture from the session on the clipboard"));
                     }
                     catch (Exception exception) when (exception is ArgumentException or InvalidOperationException or NotSupportedException)
                     {
@@ -181,7 +181,7 @@ public sealed partial class SessionView
         var total = files.Where(file => !file.Folder).Sum(file => file.Size);
         if (total > MaxFetch || _backend is not { } backend)
         {
-            ClipboardNote = "Die kopierten Dateien sind zu groß für die Zwischenablage (über 2 GB) – bitte ein freigegebenes Laufwerk nehmen.";
+            ClipboardNote = T("Die kopierten Dateien sind zu groß für die Zwischenablage (über 2 GB) – bitte ein freigegebenes Laufwerk nehmen.", "The copied files are too large for the clipboard (over 2 GB) – please use a shared drive.");
             _state.Text = $"{ClipboardNote}";
             return;
         }
@@ -228,7 +228,7 @@ public sealed partial class SessionView
                     await output.WriteAsync(piece.Data, stop.Token);
                     offset += piece.Data.Length;
                     done += piece.Data.Length;
-                    _state.Text = $"Hole {files.Count(entry => !entry.Folder)} Datei(en) aus der Sitzung … {(total == 0 ? 100 : done * 100 / total)} %";
+                    _state.Text = F("Hole {0} Datei(en) aus der Sitzung … {1} %", "Fetching {0} file(s) from the session… {1}%", files.Count(entry => !entry.Folder), total == 0 ? 100 : done * 100 / total);
                 }
             }
 
@@ -249,7 +249,7 @@ public sealed partial class SessionView
 
             _clipFingerprint = "files:" + string.Join("|", items.Select(item => item.TryGetLocalPath()));
             await clipboard.SetFilesAsync(items);
-            ClipboardNote = items.Count == 1 ? "1 Datei aus der Sitzung in der Zwischenablage" : $"{items.Count} Dateien aus der Sitzung in der Zwischenablage";
+            ClipboardNote = items.Count == 1 ? T("1 Datei aus der Sitzung in der Zwischenablage", "1 file from the session on the clipboard") : F("{0} Dateien aus der Sitzung in der Zwischenablage", "{0} files from the session on the clipboard", items.Count);
             _state.Text = $"{ClipboardNote}";
         }
         catch (OperationCanceledException)
@@ -257,7 +257,7 @@ public sealed partial class SessionView
         }
         catch (Exception exception) when (exception is ScreenException or IOException or UnauthorizedAccessException or InvalidOperationException)
         {
-            ClipboardNote = "Die Dateien aus der Sitzung konnten nicht geholt werden: " + exception.Message;
+            ClipboardNote = T("Die Dateien aus der Sitzung konnten nicht geholt werden: ", "The files from the session could not be fetched: ") + exception.Message;
             _state.Text = $"{ClipboardNote}";
             Log.Warning($"Session {_connection.Id}: {ClipboardNote}");
         }

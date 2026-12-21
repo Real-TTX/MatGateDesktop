@@ -26,8 +26,8 @@ public sealed partial class SessionView
     private bool IsDesk => _connection.Protocol.IsDesk();
 
     private readonly StatePill _modePill = new() { IsVisible = false };
-    private readonly Button _requestControl = Ui.Button("key", "Steuerung anfordern", "MatButton.Primary");
-    private readonly Button _controlInstead = Ui.Button("key", "Stattdessen steuern", "MatButton.Primary");
+    private readonly Button _requestControl = Ui.Button("key", T("Steuerung anfordern", "Request control"), "MatButton.Primary");
+    private readonly Button _controlInstead = Ui.Button("key", T("Stattdessen steuern", "Control instead"), "MatButton.Primary");
     private readonly InfoBar _notice = new() { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Bottom, MaxWidth = 560, Margin = new Thickness(16), IsHitTestVisible = false };
     private readonly DispatcherTimer _noticeTimer = new() { Interval = TimeSpan.FromSeconds(10) };
     private readonly MenuItem _requestItem = new();
@@ -40,7 +40,7 @@ public sealed partial class SessionView
     public string? DeskMode => _deskMode;
 
     /// <summary>The direction and the mode in words ("Sie steuern Kasse", "Sie sehen Kasse"); null for what is no desk session or has no mode yet.</summary>
-    public string? DirectionText => !IsDesk || _deskMode is null || !_isConnected ? null : $"{(_deskMode == DeskModes.View ? "Sie sehen" : "Sie steuern")} {_connection.Name}";
+    public string? DirectionText => !IsDesk || _deskMode is null || !_isConnected ? null : _deskMode == DeskModes.View ? F("Sie sehen {0}", "You are viewing {0}", _connection.Name) : F("Sie steuern {0}", "You are controlling {0}", _connection.Name);
 
     /// <summary>The badge of the mode (tests).</summary>
     internal StatePill ModePill => _modePill;
@@ -72,12 +72,12 @@ public sealed partial class SessionView
             _noticeTimer.Stop();
             _notice.Hide();
         };
-        _requestItem.Header = "Steuerung anfordern";
+        _requestItem.Header = T("Steuerung anfordern", "Request control");
         _requestItem.Icon = new IconLabel { Icon = "key" };
         _requestItem.IsVisible = IsDesk;
         _requestItem.Click += (_, _) => RequestControl();
-        AutomationProperties.SetName(_modePill, "Modus der Sitzung");
-        AutomationProperties.SetName(_notice, "Hinweis zur Steuerung");
+        AutomationProperties.SetName(_modePill, T("Modus der Sitzung", "Session mode"));
+        AutomationProperties.SetName(_notice, T("Hinweis zur Steuerung", "Control notice"));
     }
 
     // A session starts (forgetEverything) or ends: the mode of the one before is not the mode of this one, and nothing can be asked of a computer that is gone.
@@ -100,7 +100,7 @@ public sealed partial class SessionView
         if (_backend is MatgateScreen { } screen && screen.RequestControl())
         {
             UpdateDeskMode();
-            ShowNotice("Die Person am anderen PC wird gefragt, ob du steuern darfst … Bis sie antwortet, siehst du nur zu.", InfoSeverity.Info);
+            ShowNotice(T("Die Person am anderen PC wird gefragt, ob du steuern darfst … Bis sie antwortet, siehst du nur zu.", "The person at the other PC is being asked whether you may control it… Until they answer, you are only viewing."), InfoSeverity.Info);
         }
     }
 
@@ -136,23 +136,23 @@ public sealed partial class SessionView
         _modePill.IsVisible = true;
         if (watching)
         {
-            _modePill.Show("Nur ansehen", "eye", Tone.Warning);
+            _modePill.Show(T("Nur ansehen", "View only"), "eye", Tone.Warning);
         }
         else
         {
-            _modePill.Show("Steuern", "keyboard", Tone.Success);
+            _modePill.Show(T("Steuern", "Control"), "keyboard", Tone.Success);
         }
 
         var asked = _backend is MatgateScreen { ControlRequested: true };
         _requestControl.IsVisible = watching && _backend is MatgateScreen { } screen && (screen.CanRequestControl || asked);
         _requestControl.IsEnabled = !asked;
-        _requestControl.Content = new IconLabel { Icon = asked ? "clock" : "key", Text = asked ? "Warte auf Antwort …" : "Steuerung anfordern" };
+        _requestControl.Content = new IconLabel { Icon = asked ? "clock" : "key", Text = asked ? T("Warte auf Antwort …", "Waiting for an answer…") : T("Steuerung anfordern", "Request control") };
         _requestItem.IsEnabled = watching && !asked;
-        var direction = watching ? "Sie sehen" : "Sie steuern";
+        var direction = watching ? T("Sie sehen", "You are viewing") : T("Sie steuern", "You are controlling");
         _routeLabel.Icon = watching ? "eye" : "arrow-right";
         _routeLabel.Text = direction;
-        var account = DeskServers.Resolve(_connection.DeskAccountId, _connection.DeskServerUrl)?.Name ?? "Desk-Server";
-        var full = $"{direction} {_connection.Name} – über {account}";
+        var account = DeskServers.Resolve(_connection.DeskAccountId, _connection.DeskServerUrl)?.Name ?? T("Desk-Server", "Desk server");
+        var full = F("{0} {1} – über {2}", "{0} {1} – via {2}", direction, _connection.Name, account);
         ToolTip.SetTip(_route, full);
         AutomationProperties.SetName(_route, full);
         if (_fullRoute is not null)
@@ -188,12 +188,12 @@ public sealed partial class SessionView
         _reconnect.IsVisible = true;
         var word = exception.Reason switch
         {
-            DeskDeniedReasons.Password => "Kennwort falsch",
-            DeskDeniedReasons.Busy => "Besetzt",
-            DeskDeniedReasons.Gone => "Nicht erreichbar",
-            DeskDeniedReasons.Timeout => "Keine Antwort",
-            DeskDeniedReasons.ViewUnsupported => "Nur ansehen nicht möglich",
-            _ => "Abgelehnt",
+            DeskDeniedReasons.Password => T("Kennwort falsch", "Wrong password"),
+            DeskDeniedReasons.Busy => T("Besetzt", "Busy"),
+            DeskDeniedReasons.Gone => T("Nicht erreichbar", "Not reachable"),
+            DeskDeniedReasons.Timeout => T("Keine Antwort", "No answer"),
+            DeskDeniedReasons.ViewUnsupported => T("Nur ansehen nicht möglich", "View only not possible"),
+            _ => T("Abgelehnt", "Declined"),
         };
         ShowState(word, "x-circle", Tone.Danger, exception.Message);
         if (exception.Reason == DeskDeniedReasons.ViewUnsupported)
@@ -209,19 +209,19 @@ public sealed partial class SessionView
         switch (phase)
         {
             case DeskPhase.Connecting:
-                ShowState("Verbinde …", "refresh", Tone.Accent, $"Verbinde mit {id} über {RouteText()} …");
+                ShowState(T("Verbinde …", "Connecting…"), "refresh", Tone.Accent, F("Verbinde mit {0} über {1} …", "Connecting to {0} via {1}…", id, RouteText()));
                 break;
             case DeskPhase.Greeting:
-                ShowState("Verbinde …", "refresh", Tone.Accent, $"Der andere PC {id} wird gefragt …");
+                ShowState(T("Verbinde …", "Connecting…"), "refresh", Tone.Accent, F("Der andere PC {0} wird gefragt …", "Asking the other PC {0}…", id));
                 break;
             case DeskPhase.PasswordNeeded:
-                ShowState("Kennwort", "key", Tone.Accent, "Das Kennwort steht auf dem Bildschirm des anderen PCs.");
+                ShowState(T("Kennwort", "Password"), "key", Tone.Accent, T("Das Kennwort steht auf dem Bildschirm des anderen PCs.", "The password is shown on the screen of the other PC."));
                 break;
             case DeskPhase.WaitingForConfirmation:
-                ShowState("Warte auf Bestätigung", "clock", Tone.Warning, "Warte auf Bestätigung am anderen PC … Die Person dort muss den Zugriff zulassen.");
+                ShowState(T("Warte auf Bestätigung", "Waiting for confirmation"), "clock", Tone.Warning, T("Warte auf Bestätigung am anderen PC … Die Person dort muss den Zugriff zulassen.", "Waiting for confirmation at the other PC… The person there must allow access."));
                 break;
             case DeskPhase.Opening:
-                ShowState("Öffne Bild", "refresh", Tone.Accent, "Zugelassen – das Bild wird geöffnet …");
+                ShowState(T("Öffne Bild", "Opening picture"), "refresh", Tone.Accent, T("Zugelassen – das Bild wird geöffnet …", "Allowed – opening the picture…"));
                 break;
         }
     }

@@ -6,17 +6,17 @@ namespace MatGate.Controls;
 public static class Protocols
 {
     /// <summary>The choices of the form, in the order of <see cref="ConnectionProtocol"/>.</summary>
-    public static readonly IReadOnlyList<string> Names =
+    public static IReadOnlyList<string> Names =>
     [
         "Remote Desktop (RDP)", "VNC", "SSH (Terminal)",
-        "SFTP (Dateien über SSH)", "FTP", "SMB (Windows-Freigabe)", "WebDAV",
+        T("SFTP (Dateien über SSH)", "SFTP (files over SSH)"), "FTP", T("SMB (Windows-Freigabe)", "SMB (Windows share)"), "WebDAV",
         "Website",
         "SQL Server", "MySQL / MariaDB", "PostgreSQL",
-        "Desk (Fernwartung: Desk-ID @ Konto)",
+        T("Desk (Fernwartung: Desk-ID @ Konto)", "Desk (remote support: Desk ID @ account)"),
     ];
 
     /// <summary>The choices for a connection IN a Matgate: those of <see cref="Names"/> that Matgate keeps (a Desk connection is MatGate's own).</summary>
-    public static readonly IReadOnlyList<string> MatgateNames = [.. Names.Take((int)ConnectionProtocol.Desk)];
+    public static IReadOnlyList<string> MatgateNames => [.. Names.Take((int)ConnectionProtocol.Desk)];
 
     public static (string Name, string Icon) Of(ConnectionProtocol protocol) => protocol switch
     {

@@ -81,8 +81,8 @@ public sealed class FileSession
     /// <summary>A message for the user from what the server or the client said.</summary>
     public static string Message(RemoteConnection connection, Exception exception) => exception switch
     {
-        System.Net.Sockets.SocketException => $"{connection.Host}:{connection.EffectivePort} ist nicht erreichbar ({exception.Message}).",
-        _ when IsSignInRefused(exception) => "Die Anmeldung wurde abgelehnt: Benutzer, Passwort oder Schlüssel stimmen nicht.",
+        System.Net.Sockets.SocketException => F("{0}:{1} ist nicht erreichbar ({2}).", "{0}:{1} is not reachable ({2}).", connection.Host, connection.EffectivePort, exception.Message),
+        _ when IsSignInRefused(exception) => T("Die Anmeldung wurde abgelehnt: Benutzer, Passwort oder Schlüssel stimmen nicht.", "The sign-in was declined: the user, password or key is wrong."),
         _ => exception.Message,
     };
 
@@ -122,7 +122,7 @@ public sealed class FileSession
         {
             if (depth > 32 || count > FileOperations.MaxEntries)
             {
-                throw new BusinessException("Zu viele Dateien auf einmal.");
+                throw new BusinessException(T("Zu viele Dateien auf einmal.", "Too many files at once."));
             }
 
             Directory.CreateDirectory(local);
@@ -240,7 +240,7 @@ public sealed class FileSession
         var cleaned = name.Trim();
         if (cleaned.Length == 0 || cleaned is "." or ".." || cleaned.IndexOfAny(['/', '\\']) >= 0)
         {
-            throw new BusinessException("Bitte einen Namen ohne / und \\ angeben.", "Name");
+            throw new BusinessException(T("Bitte einen Namen ohne / und \\ angeben.", "Please enter a name without / and \\."), "Name");
         }
 
         return cleaned;

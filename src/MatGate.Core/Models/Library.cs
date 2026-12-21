@@ -358,10 +358,24 @@ public sealed record PagedList<T>(IReadOnlyList<T> Items, int Total, int Page, i
     public int PageCount => Math.Max(1, (Total + PageSize - 1) / PageSize);
 }
 
+/// <summary>The parts of the tree of the menu, each under its head.</summary>
+public enum TreeSection
+{
+    /// <summary>"Dieser Computer": the own folders and connections.</summary>
+    ThisComputer = 0,
+
+    /// <summary>"MatGate-Server": each MatGate server with its connections and its desk pages.</summary>
+    MatgateServers = 1,
+
+    /// <summary>"MatDesk-Server": each server that is only a desk server.</summary>
+    DeskServers = 2,
+}
+
 /// <summary>
-/// One row of the tree of the menu (<see cref="Business.LibraryService.Tree"/>), indented by its depth: a folder or a connection of the own
-/// library, or - from a signed-in Matgate, straight from its library copy, nothing taken over - the Matgate itself, one of its folders or one
-/// of its connections.
+/// One row of the tree of the menu (<see cref="Business.LibraryService.Tree"/>), indented by its depth: the head of a part ("Dieser Computer",
+/// "MatGate-Server", "MatDesk-Server"), a folder or a connection of the own library, a server (<see cref="ServerSource"/>) with - a MatGate server - its
+/// "Verbindungen" (its folders and connections straight from its library copy, nothing taken over) and - a desk server - its pages (<see cref="Models.DeskView"/>:
+/// Neue Verbindung, Warteschlange, Meine Computer, Einladungen), and at the end "Server hinzufügen".
 /// </summary>
 public sealed record LibraryTreeRow
 {
@@ -369,10 +383,19 @@ public sealed record LibraryTreeRow
 
     public RemoteConnection? Connection { get; init; }
 
-    /// <summary>The node of a Matgate account (its folders and connections below it).</summary>
-    public MatgateAccount? Matgate { get; init; }
+    /// <summary>The head of a part of the tree (not chosen, not opened).</summary>
+    public TreeSection? Section { get; init; }
 
-    /// <summary>A folder or connection of a Matgate: the account it comes from.</summary>
+    /// <summary>The node of a server (its connections and desk pages below it).</summary>
+    public ServerSource? Source { get; init; }
+
+    /// <summary>The node of a server whose library can be read: its Matgate account.</summary>
+    public MatgateAccount? Matgate => Source?.HasLibrary == true ? Source.Matgate : null;
+
+    /// <summary>"Verbindungen" of a MatGate server (the folders and connections of its library below it).</summary>
+    public bool IsLibraryRoot { get; init; }
+
+    /// <summary>A folder or connection of a Matgate, or its "Verbindungen": the account it comes from.</summary>
     public Guid? MatgateAccountId { get; init; }
 
     /// <summary>A folder of a Matgate: its path ("Labor/Linux").</summary>
@@ -381,30 +404,87 @@ public sealed record LibraryTreeRow
     /// <summary>A connection of a Matgate.</summary>
     public MatgateConnectionItem? MatgateItem { get; init; }
 
+    /// <summary>A page of a desk server: which one.</summary>
+    public Models.DeskView? DeskView { get; init; }
+
+    /// <summary>A page of a desk server: the server (<see cref="ServerSource.Id"/>).</summary>
+    public Guid? SourceId { get; init; }
+
+    /// <summary>"Server hinzufügen" at the end of the tree.</summary>
+    public bool IsAddServer { get; init; }
+
     public int Depth { get; init; }
 
-    /// <summary>A folder (or Matgate): the connections in it and below it.</summary>
+    /// <summary>A folder (a server, "Verbindungen"): the connections in it and below it; the waiting queue (and a server with one): the computers waiting.</summary>
     public int Count { get; init; }
+
+    /// <summary>The waiting queue was read: its <see cref="Count"/> is shown.</summary>
+    public bool HasQueueCount { get; init; }
 
     /// <summary>A folder with sub-folders or connections (it has a chevron).</summary>
     public bool HasChildren { get; init; }
 
     public bool IsExpanded { get; init; }
 
-    public Guid Id => Folder?.Id ?? Connection?.Id ?? Matgate?.Id ?? MatgateItem?.Id ?? MatgateFolderId(MatgateAccountId ?? Guid.Empty, MatgatePath);
+    public Guid Id => Folder?.Id ?? Connection?.Id ?? Source?.Id ?? MatgateItem?.Id ?? OtherId();
 
-    public string Name => Folder?.Name ?? Connection?.Name ?? Matgate?.Name ?? MatgateItem?.Name ?? MatgatePath.Split('/')[^1];
+    public string Name => Folder?.Name ?? Connection?.Name ?? Source?.Name ?? MatgateItem?.Name ?? OtherName();
 
-    /// <summary>Something with rows below it: a folder, a Matgate, a folder of a Matgate.</summary>
-    public bool IsFolder => Folder is not null || Matgate is not null || MatgatePath.Length > 0;
+    /// <summary>Something with rows below it that opens and closes: a folder, a server, "Verbindungen" of a server, a folder of a Matgate.</summary>
+    public bool IsFolder => Folder is not null || Source is not null || IsLibraryRoot || MatgatePath.Length > 0;
 
-    /// <summary>A Matgate, or a folder or connection of one.</summary>
+    /// <summary>A MatGate server whose library is read, or its "Verbindungen", or a folder or connection of it.</summary>
     public bool IsFromMatgate => Matgate is not null || MatgateAccountId is not null;
 
     /// <summary>The fixed id of a Matgate folder in the tree (its open state is remembered by it).</summary>
-    public static Guid MatgateFolderId(Guid accountId, string path)
+    public static Guid MatgateFolderId(Guid accountId, string path) => FixedId($"{accountId:N}/{path.ToLowerInvariant()}");
+
+    /// <summary>The fixed id of "Verbindungen" of a MatGate server (its open state is remembered by it).</summary>
+    public static Guid LibraryRootId(Guid accountId) => FixedId($"{accountId:N}/library");
+
+    /// <summary>The fixed id of the head of a part of the tree.</summary>
+    public static Guid SectionId(TreeSection section) => FixedId($"section/{section}");
+
+    /// <summary>The fixed id of a page of a desk server in the tree.</summary>
+    public static Guid DeskViewId(Guid sourceId, Models.DeskView view) => FixedId($"{sourceId:N}/desk/{view}");
+
+    /// <summary>The fixed id of "Server hinzufügen".</summary>
+    public static Guid AddServerId { get; } = FixedId("add-server");
+
+    /// <summary>The words of a page of a desk server.</summary>
+    public static string DeskViewName(Models.DeskView view) => view switch
     {
-        var hash = System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes($"{accountId:N}/{path.ToLowerInvariant()}"));
-        return new Guid(hash.AsSpan(0, 16));
-    }
+        Models.DeskView.NewConnection => T("Neue Verbindung", "New connection"),
+        Models.DeskView.Queue => T("Warteschlange", "Waiting queue"),
+        Models.DeskView.Computers => T("Meine Computer", "My computers"),
+        _ => T("Einladungen", "Invitations"),
+    };
+
+    /// <summary>The words of the head of a part of the tree.</summary>
+    public static string SectionName(TreeSection section) => section switch
+    {
+        TreeSection.ThisComputer => T("Dieser Computer", "This computer"),
+        TreeSection.MatgateServers => T("MatGate-Server", "MatGate servers"),
+        _ => T("MatDesk-Server", "MatDesk servers"),
+    };
+
+    private Guid OtherId() => this switch
+    {
+        { Section: { } section } => SectionId(section),
+        { DeskView: { } view } => DeskViewId(SourceId ?? Guid.Empty, view),
+        { IsAddServer: true } => AddServerId,
+        { IsLibraryRoot: true } => LibraryRootId(MatgateAccountId ?? Guid.Empty),
+        _ => MatgateFolderId(MatgateAccountId ?? Guid.Empty, MatgatePath),
+    };
+
+    private string OtherName() => this switch
+    {
+        { Section: { } section } => SectionName(section),
+        { DeskView: { } view } => DeskViewName(view),
+        { IsAddServer: true } => T("Server hinzufügen", "Add server"),
+        { IsLibraryRoot: true } => T("Verbindungen", "Connections"),
+        _ => MatgatePath.Split('/')[^1],
+    };
+
+    private static Guid FixedId(string text) => new(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(text)).AsSpan(0, 16));
 }
