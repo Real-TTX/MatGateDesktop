@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json.Nodes;
@@ -10,28 +11,58 @@ using Avalonia.Platform;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using Matgate.Display;
+using MatGate.Core.Business;
 using MatGate.Core.Infrastructure;
+using MatGate.Core.Platform;
 
 namespace MatGate.Sessions;
 
 /// <summary>
 /// The clipboard between this computer and a remote desktop, both ways, as Remote Desktop's own client has it: text, pictures and files
-/// (RDP; VNC only text). What is copied on the remote desktop lands on this computer's clipboard at once - files are fetched into a
-/// folder of MatGate's first. What is copied here goes to the session when it gets the focus again (and only when it changed), so Ctrl+V
-/// there pastes it. Files go by their path: nothing is copied before the remote side reads it.
+/// (RDP; VNC only text; a session on Matgate text and pictures). What is copied on the remote desktop lands on this computer's clipboard
+/// at once - files are fetched into a folder of MatGate's first. What is copied here goes to the session as soon as it is copied (the
+/// clipboard's change number, <see cref="ClipboardChanges"/>), and again whenever the session gets the focus; Ctrl+V (Cmd+V on a Mac) and
+/// Shift+Insert send it first and paste once the session has it. Files go by their path: nothing is copied before the remote side reads it.
+/// What went there counts only once the session answered (screen.clip.done): a send that failed ("clipfailed") or got no answer goes again.
 /// </summary>
 public sealed partial class SessionView
 {
     /// <summary>Files from the remote clipboard are fetched up to this much; more would hold the clipboard for too long.</summary>
     private const long MaxFetch = 2L * 1024 * 1024 * 1024;
 
-    // What both sides have, as a fingerprint: set whenever one side's clipboard reached the other, so nothing goes back and forth.
+    /// <summary>A picture goes to the session in pieces of this size (Matgate takes no message over 1 MB from an app).</summary>
+    private const int ClipChunk = 256 * 1024;
+
+    /// <summary>How often the clipboard's change number is read while the view is shown.</summary>
+    private static readonly TimeSpan ClipboardPoll = TimeSpan.FromMilliseconds(400);
+
+    /// <summary>How long a send waits for the session's answer before it counts as lost (and goes again) - also how long Shift+Insert waits.</summary>
+    internal static TimeSpan ClipAnswerWait { get; set; } = TimeSpan.FromSeconds(3);
+
+    // What both sides have, as a fingerprint: set once one side's clipboard reached the other, so nothing goes back and forth.
     private string _clipFingerprint = "";
-    private int _clipSyncing;
+
+    // What went to the session and is not answered yet (screen.clip.done / "clipfailed"), and since when.
+    private string? _clipSent;
+    private long _clipSentAt;
+    private TaskCompletionSource<bool>? _clipAnswer;
+
+    // What is being written to this computer's clipboard from the session: reading it back meanwhile is no copy of the user's.
+    private string? _clipIncoming;
+
+    private readonly SemaphoreSlim _clipGate = new(1, 1);
+    private readonly DispatcherTimer _clipWatch = new() { Interval = ClipboardPoll };
+    private long? _clipSequence;
     private CancellationTokenSource? _fetching;
 
     /// <summary>What the clipboard did last (tests, the bar).</summary>
     internal string ClipboardNote { get; private set; } = "";
+
+    /// <summary>Whether the clipboard's change number is being watched (while the view is shown).</summary>
+    internal bool WatchesClipboard => _clipWatch.IsEnabled;
+
+    /// <summary>Whether this session has a clipboard now: connected, a picture, not a desk session (none yet, plan step 9.2), not only watching.</summary>
+    private bool SharesClipboard => _isConnected && IsScreen && !IsDesk && _backend is not (null or MatgateScreen { WatchOnly: true });
 
     /// <summary>This computer's clipboard to the session, when it changed since both sides last agreed.</summary>
     internal Task SyncClipboardAsync() => SyncClipboardAsync(paste: false);
@@ -42,75 +73,167 @@ public sealed partial class SessionView
     /// </summary>
     private async Task<bool> SyncClipboardAsync(bool paste)
     {
-        // A desk session has no clipboard yet (the desk socket carries none; plan step 9.2): nothing is synced and Ctrl+V stays the key.
-        if (!_isConnected || !IsScreen || IsDesk || _backend is not { } backend || TopLevel.GetTopLevel(this)?.Clipboard is not { } clipboard
-            || Interlocked.Exchange(ref _clipSyncing, 1) == 1)
+        if (!SharesClipboard || _backend is not { } backend || TopLevel.GetTopLevel(this)?.Clipboard is not { } clipboard)
+        {
+            return false;
+        }
+
+        // One at a time. A sync asked for while one runs is that one's; a paste waits for it - else Ctrl+V would reach the session before the copy.
+        if (paste)
+        {
+            await _clipGate.WaitAsync();
+        }
+        else if (!await _clipGate.WaitAsync(0))
         {
             return false;
         }
 
         try
         {
-            if (backend.ClipFiles && backend is IScreenLocalClipboard local
-                && await clipboard.TryGetFilesAsync() is { Length: > 0 } items)
+            if (await ReadLocalAsync(clipboard, backend) is not { } offer || offer.Fingerprint == _clipFingerprint || offer.Fingerprint == _clipIncoming)
             {
-                var paths = items.Select(item => item.TryGetLocalPath()).OfType<string>().ToList();
-                var fingerprint = "files:" + string.Join("|", paths);
-                if (paths.Count > 0 && fingerprint != _clipFingerprint)
-                {
-                    _clipFingerprint = fingerprint;
-                    local.ClipLocalFiles(paths, paste);
-                    ClipboardNote = paths.Count == 1 ? T("1 Datei in der Zwischenablage der Sitzung", "1 file on the session’s clipboard") : F("{0} Dateien in der Zwischenablage der Sitzung", "{0} files on the session’s clipboard", paths.Count);
-                    return true;
-                }
-
                 return false;
             }
 
-            // Text before a picture: Excel, Word, Outlook and others put a picture of the copied text next to it - the text is what was meant.
-            var text = await clipboard.TryGetTextAsync();
-            if (string.IsNullOrEmpty(text) && backend.ClipImages && await clipboard.TryGetBitmapAsync() is { } bitmap)
+            // On its way and not answered yet: a sync leaves it be; a paste sends it again with "paste", so the session pastes this and not
+            // what it had before (Ctrl+V right after Alt+Tab, while the copy is still on its way).
+            if (!paste && offer.Fingerprint == _clipSent && Environment.TickCount64 - _clipSentAt < ClipAnswerWait.TotalMilliseconds)
             {
-                using (bitmap)
-                {
-                    var (dib, fingerprint) = Dib(bitmap);
-                    if (fingerprint != _clipFingerprint)
-                    {
-                        _clipFingerprint = fingerprint;
-                        var id = Guid.NewGuid().ToString("N");
-                        backend.Clip("screen.clip.begin", new JsonObject { ["id"] = id, ["kind"] = "image", ["paste"] = paste, ["files"] = new JsonArray(new JsonObject { ["name"] = "bild.bmp" }) }, default);
-                        backend.Clip("screen.clip.chunk", EngineJson(new JsonObject { ["id"] = id, ["index"] = 0, ["offset"] = 0 }), dib);
-                        backend.Clip("screen.clip.end", new JsonObject { ["id"] = id }, default);
-                        ClipboardNote = T("Bild in der Zwischenablage der Sitzung", "Picture on the session’s clipboard");
-                        return true;
-                    }
-                }
-
                 return false;
             }
 
-            if (!string.IsNullOrEmpty(text))
-            {
-                var fingerprint = "text:" + text;
-                if (fingerprint != _clipFingerprint)
-                {
-                    _clipFingerprint = fingerprint;
-                    backend.Clip("screen.clip.set", new JsonObject { ["paste"] = paste }, Encoding.UTF8.GetBytes(text));
-                    ClipboardNote = T("Text in der Zwischenablage der Sitzung", "Text on the session’s clipboard");
-                    return true;
-                }
-            }
-        }
-        catch (Exception exception) when (exception is IOException or InvalidOperationException or ArgumentException or UnauthorizedAccessException or System.Runtime.InteropServices.COMException)
-        {
-            Log.Warning($"Session {_connection.Id}: clipboard to the session: {exception.Message}");
+            _clipSent = offer.Fingerprint;
+            _clipSentAt = Environment.TickCount64;
+            _clipAnswer?.TrySetResult(false);
+            _clipAnswer = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            offer.Send(backend, paste);
+            ClipboardNote = offer.Note;
+            return true;
         }
         finally
         {
-            Interlocked.Exchange(ref _clipSyncing, 0);
+            _clipGate.Release();
+        }
+    }
+
+    /// <summary>What this computer's clipboard would give the session, and how it goes there.</summary>
+    private sealed record ClipOffer(string Fingerprint, string Note, Action<IScreenBackend, bool> Send);
+
+    /// <summary>
+    /// This computer's clipboard as the session takes it: files (RDP), else text, else a picture. Text before a picture: Excel, Word,
+    /// Outlook and others put a picture of the copied text next to it - the text is what was meant. Each kind is read on its own, so one
+    /// that cannot be read (another program holds the clipboard, a format that fails) does not cost the others.
+    /// </summary>
+    private async Task<ClipOffer?> ReadLocalAsync(IClipboard clipboard, IScreenBackend backend)
+    {
+        if (backend.ClipFiles && backend is IScreenLocalClipboard local
+            && await ReadAsync(clipboard.TryGetFilesAsync, "files") is { Length: > 0 } items
+            && items.Select(item => item.TryGetLocalPath()).OfType<string>().ToList() is { Count: > 0 } paths)
+        {
+            return new ClipOffer(
+                "files:" + string.Join("|", paths),
+                paths.Count == 1 ? T("1 Datei in der Zwischenablage der Sitzung", "1 file on the session’s clipboard") : F("{0} Dateien in der Zwischenablage der Sitzung", "{0} files on the session’s clipboard", paths.Count),
+                (_, paste) => local.ClipLocalFiles(paths, paste));
         }
 
-        return false;
+        if (await ReadAsync(clipboard.TryGetTextAsync, "text") is { Length: > 0 } text)
+        {
+            return new ClipOffer(
+                "text:" + text,
+                T("Text in der Zwischenablage der Sitzung", "Text on the session’s clipboard"),
+                (target, paste) => target.Clip("screen.clip.set", new JsonObject { ["paste"] = paste }, Encoding.UTF8.GetBytes(text)));
+        }
+
+        if (!backend.ClipImages || await ReadAsync(clipboard.TryGetBitmapAsync, "picture") is not { } bitmap)
+        {
+            return null;
+        }
+
+        try
+        {
+            using (bitmap)
+            {
+                var (dib, fingerprint) = Dib(bitmap);
+                return new ClipOffer(fingerprint, T("Bild in der Zwischenablage der Sitzung", "Picture on the session’s clipboard"), (target, paste) => SendPicture(target, dib, paste));
+            }
+        }
+        catch (Exception exception) when (IsClipboardError(exception))
+        {
+            Log.Warning($"Session {_connection.Id}: the picture on this computer's clipboard could not be read: {exception.GetType().Name}: {exception.Message}");
+            return null;
+        }
+    }
+
+    /// <summary>A picture to the session as the engine takes files: begin, the bitmap in pieces, end (it announces it then).</summary>
+    private static void SendPicture(IScreenBackend backend, byte[] dib, bool paste)
+    {
+        var id = Guid.NewGuid().ToString("N");
+        backend.Clip("screen.clip.begin", new JsonObject { ["id"] = id, ["kind"] = "image", ["paste"] = paste, ["files"] = new JsonArray(new JsonObject { ["name"] = "bild.bmp", ["size"] = dib.Length }) }, default);
+        for (var offset = 0; offset < dib.Length; offset += ClipChunk)
+        {
+            backend.Clip("screen.clip.chunk", EngineJson(new JsonObject { ["id"] = id, ["index"] = 0, ["offset"] = offset }), dib.AsMemory(offset, Math.Min(ClipChunk, dib.Length - offset)));
+        }
+
+        backend.Clip("screen.clip.end", new JsonObject { ["id"] = id }, default);
+    }
+
+    private async Task<T?> ReadAsync<T>(Func<Task<T?>> read, string what)
+        where T : class
+    {
+        try
+        {
+            return await read();
+        }
+        catch (Exception exception) when (IsClipboardError(exception))
+        {
+            Log.Warning($"Session {_connection.Id}: the {what} on this computer's clipboard could not be read: {exception.GetType().Name}: {exception.Message}");
+            return null;
+        }
+    }
+
+    /// <summary>What reading or writing a clipboard throws when another program holds it or a format fails (Avalonia tries ten times first).</summary>
+    private static bool IsClipboardError(Exception exception) =>
+        exception is TimeoutException or IOException or InvalidOperationException or ArgumentException or UnauthorizedAccessException
+            or NotSupportedException or ExternalException or ObjectDisposedException;
+
+    /// <summary>
+    /// The session's answer to what went there (UI thread): taken - both sides have it now -, or not ("clipfailed") - nothing is agreed
+    /// any more, so the next sync, focus or paste sends it again.
+    /// </summary>
+    private void ClipAnswered(bool taken)
+    {
+        if (taken)
+        {
+            if (_clipSent is { } sent)
+            {
+                _clipFingerprint = sent;
+            }
+        }
+        else
+        {
+            _clipFingerprint = "";
+        }
+
+        _clipSent = null;
+        _clipAnswer?.TrySetResult(taken);
+    }
+
+    /// <summary>A new connection: nothing is agreed with it yet.</summary>
+    private void ResetClipboard()
+    {
+        _clipFingerprint = "";
+        _clipSent = null;
+        _clipAnswer?.TrySetResult(false);
+        _clipSequence = ClipboardChanges.Sequence();
+    }
+
+    /// <summary>Waits until the session answered what went there last (or <see cref="ClipAnswerWait"/>); at once when nothing is on its way.</summary>
+    private async Task WaitForClipAnswerAsync()
+    {
+        if (_clipSent is not null && _clipAnswer is { } answer)
+        {
+            await Task.WhenAny(answer.Task, Task.Delay(ClipAnswerWait));
+        }
     }
 
     /// <summary>Something was copied on the remote desktop (any thread): text and pictures go to this computer's clipboard, files are fetched first.</summary>
@@ -150,22 +273,38 @@ public sealed partial class SessionView
 
     private sealed record RemoteClipFile(string Name, long Size, bool Folder);
 
-    private async Task SetLocalAsync(Func<IClipboard, Task> set, string fingerprint, string note)
+    /// <summary>
+    /// Writes what the session copied to this computer's clipboard. Only once that worked do both sides agree on it: when another program
+    /// held the clipboard, this computer keeps what it had - and nothing goes back to the session, which still has its own copy.
+    /// </summary>
+    private async Task<bool> SetLocalAsync(Func<IClipboard, Task> set, string fingerprint, string note)
     {
         if (TopLevel.GetTopLevel(this)?.Clipboard is not { } clipboard)
         {
-            return;
+            return false;
         }
 
+        _clipIncoming = fingerprint;
         try
         {
-            _clipFingerprint = fingerprint;
             await set(clipboard);
+            _clipFingerprint = fingerprint;
+            _clipSent = null; // the session's copy is newer than anything still on its way there
             ClipboardNote = note;
+            return true;
         }
-        catch (Exception exception) when (exception is InvalidOperationException or System.Runtime.InteropServices.COMException or IOException)
+        catch (Exception exception) when (IsClipboardError(exception))
         {
-            Log.Warning($"Session {_connection.Id}: clipboard from the session: {exception.Message}");
+            ClipboardNote = T("Die Zwischenablage dieses Computers war belegt – bitte in der Sitzung noch einmal kopieren.", "This computer’s clipboard was busy – please copy in the session again.");
+            Log.Warning($"Session {_connection.Id}: clipboard from the session: {exception.GetType().Name}: {exception.Message}");
+            return false;
+        }
+        finally
+        {
+            if (_clipIncoming == fingerprint)
+            {
+                _clipIncoming = null;
+            }
         }
     }
 
@@ -232,7 +371,7 @@ public sealed partial class SessionView
                 }
             }
 
-            if (TopLevel.GetTopLevel(this) is not { Clipboard: { } clipboard, StorageProvider: { } storage })
+            if (TopLevel.GetTopLevel(this) is not { StorageProvider: { } storage })
             {
                 return;
             }
@@ -247,9 +386,8 @@ public sealed partial class SessionView
                 }
             }
 
-            _clipFingerprint = "files:" + string.Join("|", items.Select(item => item.TryGetLocalPath()));
-            await clipboard.SetFilesAsync(items);
-            ClipboardNote = items.Count == 1 ? T("1 Datei aus der Sitzung in der Zwischenablage", "1 file from the session on the clipboard") : F("{0} Dateien aus der Sitzung in der Zwischenablage", "{0} files from the session on the clipboard", items.Count);
+            var note = items.Count == 1 ? T("1 Datei aus der Sitzung in der Zwischenablage", "1 file from the session on the clipboard") : F("{0} Dateien aus der Sitzung in der Zwischenablage", "{0} files from the session on the clipboard", items.Count);
+            await SetLocalAsync(clipboard => clipboard.SetFilesAsync(items), "files:" + string.Join("|", items.Select(item => item.TryGetLocalPath())), note);
             _state.Text = $"{ClipboardNote}";
         }
         catch (OperationCanceledException)
@@ -274,7 +412,7 @@ public sealed partial class SessionView
             bitmap.CopyPixels(target, AlphaFormat.Unpremul);
             for (var row = 0; row < height; row++)
             {
-                System.Runtime.InteropServices.Marshal.Copy(target.Address + row * target.RowBytes, pixels, (height - 1 - row) * width * 4, width * 4);
+                Marshal.Copy(target.Address + row * target.RowBytes, pixels, (height - 1 - row) * width * 4, width * 4);
             }
         }
 
@@ -297,6 +435,24 @@ public sealed partial class SessionView
         if (IsEffectivelyVisible)
         {
             Dispatcher.UIThread.Post(() => _ = SyncClipboardAsync());
+        }
+    }
+
+    /// <summary>
+    /// Twice a second while the view is shown: when the clipboard's change number moved (a copy anywhere on this computer, also while
+    /// MatGate stays in front), the copy goes to the session at once. Where the system tells no number, the focus does it.
+    /// </summary>
+    internal void WatchClipboard()
+    {
+        if (!SharesClipboard || ClipboardChanges.Sequence() is not { } sequence)
+        {
+            return;
+        }
+
+        if (_clipSequence != sequence)
+        {
+            _clipSequence = sequence;
+            _ = SyncClipboardAsync();
         }
     }
 }

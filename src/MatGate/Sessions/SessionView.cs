@@ -44,8 +44,11 @@ public sealed partial class SessionView : UserControl, IScreenHost, ISshHost
     private readonly DispatcherTimer _resizeTimer = new() { Interval = TimeSpan.FromMilliseconds(400) };
     private int _resizeTries;
     private readonly HashSet<PhysicalKey> _keysDown = [];
+    private readonly CommandKeys? _command;
     private bool _pasting;
     private bool _pasteReleased;
+    private PhysicalKey _pasteKey;
+    private bool _pasteKeyPressed;
     private WriteableBitmap? _bitmap;
     private IScreenBackend? _backend;
     private readonly TerminalView? _terminal;
@@ -61,9 +64,17 @@ public sealed partial class SessionView : UserControl, IScreenHost, ISshHost
     private bool _isDocked;
     private Border _barHost = new();
 
+    /// <summary>Tests: the backend of a remote desktop instead of the engine's or Matgate's.</summary>
+    internal static Func<RemoteConnection, IScreenHost, IScreenBackend>? BackendForTests { get; set; }
+
+    /// <summary>Tests: whether Cmd works as Ctrl in a Windows session (a Mac's keyboard); null: this computer decides.</summary>
+    internal static bool? CommandKeysForTests { get; set; }
+
     public SessionView(RemoteConnection connection)
     {
         _connection = connection;
+        // A Mac in a Windows session: Cmd+C, V, X, A, Z, Y are Ctrl+… there (CommandKeys).
+        _command = (CommandKeysForTests ?? OperatingSystem.IsMacOS()) && connection.Protocol == ConnectionProtocol.Rdp ? new CommandKeys() : null;
         this.Use(BackgroundProperty, "Mat.Surface");
         BuildDisplay();
 
@@ -212,8 +223,10 @@ public sealed partial class SessionView : UserControl, IScreenHost, ISshHost
         AddHandler(KeyUpEvent, (_, e) => Key(e, down: false), Avalonia.Interactivity.RoutingStrategies.Tunnel);
         _surface.LostFocus += (_, _) => ReleaseAll();
         _surface.GotFocus += (_, _) => _ = SyncClipboardAsync();
+        _clipWatch.Tick += (_, _) => WatchClipboard();
         DetachedFromVisualTree += (_, e) =>
         {
+            _clipWatch.Stop();
             SettingsService.Changed -= SettingsChanged;
             if (e.Root is Window window)
             {
@@ -224,6 +237,7 @@ public sealed partial class SessionView : UserControl, IScreenHost, ISshHost
         };
         AttachedToVisualTree += (_, e) =>
         {
+            _clipWatch.Start();
             SettingsService.Changed += SettingsChanged;
             ApplyOverlaySettings();
             if (e.Root is Window window)
@@ -366,7 +380,8 @@ public sealed partial class SessionView : UserControl, IScreenHost, ISshHost
             // "Stattdessen steuern": the one try after "Nur ansehen" was not possible controls (the connection stays as it is).
             var target = IsDesk && _deskForceControl ? _connection with { DeskViewOnly = false } : _connection;
             _deskForceControl = false;
-            backend = await SessionTargets.BackendAsync(target, login, _wantedWidth, _wantedHeight, this, token, monitors, IsDesk ? DeskCallbacks() : null);
+            backend = BackendForTests?.Invoke(target, this)
+                ?? await SessionTargets.BackendAsync(target, login, _wantedWidth, _wantedHeight, this, token, monitors, IsDesk ? DeskCallbacks() : null);
             _backend = backend;
             await backend.ConnectAsync(token);
             LibraryService.MarkUsed(_connection.Id);
@@ -377,6 +392,8 @@ public sealed partial class SessionView : UserControl, IScreenHost, ISshHost
             RequestDraw();
             Ui.Post(() =>
             {
+                // A new connection knows nothing of what an earlier one had: this computer's clipboard goes there now.
+                ResetClipboard();
                 ShowState(T("Verbunden", "Connected"), "check", Tone.Success, null);
                 StartStatus();
                 _surface.Focus();
@@ -733,9 +750,17 @@ public sealed partial class SessionView : UserControl, IScreenHost, ISshHost
         {
             RemoteClipboard(data, payload);
         }
-        else if (op == "screen.clip.done" && data["paste"]?.GetValue<bool>() == true)
+        else if (op == "screen.clip.done")
         {
-            Ui.Post(PressHeldControlAgain);
+            var pasted = data["paste"] is JsonValue paste && paste.TryGetValue<bool>(out var flag) && flag;
+            Ui.Post(() =>
+            {
+                ClipAnswered(taken: true);
+                if (pasted)
+                {
+                    PressHeldControlAgain();
+                }
+            });
         }
     }
 
@@ -743,7 +768,13 @@ public sealed partial class SessionView : UserControl, IScreenHost, ISshHost
     {
         if (state == "clipfailed")
         {
-            Ui.Post(() => _state.Text = T("Die Zwischenablage kam nicht in der Sitzung an.", "The clipboard did not reach the session."));
+            // Not taken: the next sync, focus or paste sends it again.
+            Ui.Post(() =>
+            {
+                ClipAnswered(taken: false);
+                ClipboardNote = message is { Length: > 0 } ? message : T("Die Zwischenablage kam nicht in der Sitzung an.", "The clipboard did not reach the session.");
+                _state.Text = $"{ClipboardNote}";
+            });
             return;
         }
 
@@ -882,84 +913,147 @@ public sealed partial class SessionView : UserControl, IScreenHost, ISshHost
             return; // a terminal or panel reads its keys itself
         }
 
-        var (scancode, extended) = KeyMap.ScancodeOf(e.PhysicalKey);
-        var keysym = KeyMap.KeysymOf(e.PhysicalKey, e.KeySymbol);
-        if (scancode == 0 && keysym == 0)
+        if (KeyMap.ScancodeOf(e.PhysicalKey).Scancode == 0 && KeyMap.KeysymOf(e.PhysicalKey, e.KeySymbol) == 0)
         {
             return;
         }
 
-        var key = new JsonObject
-        {
-            ["t"] = "k",
-            ["s"] = scancode,
-            ["e"] = extended ? 1 : 0,
-            ["d"] = down ? 1 : 0,
-            ["ks"] = keysym,
-            ["ag"] = down && e.PhysicalKey == PhysicalKey.AltRight ? 1 : 0,
-        };
+        e.Handled = true;
 
-        // Ctrl+V: what was copied here goes over first and the session pastes it then (as Remote Desktop's client and Matgate's web app
-        // do) - so a copy made a moment ago is what arrives, not the one before.
-        if (e.PhysicalKey == PhysicalKey.V && e.KeyModifiers.HasFlag(KeyModifiers.Control) && !e.KeyModifiers.HasFlag(KeyModifiers.Alt))
+        // Ctrl+V (Cmd+V on a Mac), Shift+Insert: what was copied here goes over first and the session pastes it then (as Remote Desktop's
+        // client and Matgate's web app do) - so a copy made a moment ago is what arrives, not the one before.
+        if (down && PasteOf(e) is { } enginePastes)
         {
-            e.Handled = true;
-            if (down)
+            if (!_pasting)
             {
-                if (!_pasting)
-                {
-                    _ = PasteAsync(key);
-                }
-
-                return;
+                _ = PasteAsync(e.PhysicalKey, e.KeySymbol, e.KeyModifiers, enginePastes);
             }
 
-            if (_pasting)
+            return;
+        }
+
+        // The paste key let go: while the paste runs it is let go there afterwards; when the engine pasted, its down never went there.
+        if (_pasteKey != PhysicalKey.None && e.PhysicalKey == _pasteKey)
+        {
+            if (down)
+            {
+                _pasteKey = PhysicalKey.None;
+            }
+            else if (_pasting)
             {
                 _pasteReleased = true;
                 return;
             }
+            else
+            {
+                var swallowed = !_pasteKeyPressed;
+                _pasteKey = PhysicalKey.None;
+                if (swallowed)
+                {
+                    return;
+                }
+            }
         }
 
-        if (down)
-        {
-            _keysDown.Add(e.PhysicalKey);
-        }
-        else
-        {
-            _keysDown.Remove(e.PhysicalKey);
-        }
-
-        e.Handled = true;
-        Send(key);
+        PressKey(e.PhysicalKey, e.KeySymbol, down, e.KeyModifiers);
     }
 
-    /// <summary>Ctrl+V in the session: the clipboard first (the engine pastes once the session has it), else the key as it was.</summary>
-    private async Task PasteAsync(JsonObject keyDown)
+    /// <summary>
+    /// Whether a key pastes, and how: true - Ctrl+V, Cmd+V of a Mac in a Windows session - the engine presses Ctrl+V once the session has
+    /// the clipboard; false - Shift+Insert - the key itself goes once the session answered. Null: no paste.
+    /// </summary>
+    private bool? PasteOf(KeyEventArgs e)
+    {
+        var modifiers = e.KeyModifiers;
+        if (e.PhysicalKey == PhysicalKey.V && !modifiers.HasFlag(KeyModifiers.Alt)
+            && ((modifiers.HasFlag(KeyModifiers.Control) && !modifiers.HasFlag(KeyModifiers.Meta)) || _command?.IsShortcut(PhysicalKey.V, modifiers) == true))
+        {
+            return true;
+        }
+
+        return e.PhysicalKey == PhysicalKey.Insert && modifiers == KeyModifiers.Shift ? false : null;
+    }
+
+    /// <summary>A paste in the session: the clipboard first, then the session pastes it - or, when nothing new was there, the key as it was.</summary>
+    private async Task PasteAsync(PhysicalKey key, string? symbol, KeyModifiers modifiers, bool enginePastes)
     {
         _pasting = true;
+        _pasteKey = key;
+        _pasteKeyPressed = false;
         _pasteReleased = false;
         try
         {
-            if (await SyncClipboardAsync(paste: true))
+            if (enginePastes)
             {
-                return; // the engine presses Ctrl+V there once the session took it
+                if (await SyncClipboardAsync(paste: true))
+                {
+                    _command?.Consume();
+                    return; // the engine presses Ctrl+V there once the session took it
+                }
+            }
+            else
+            {
+                await SyncClipboardAsync(paste: false);
+                await WaitForClipAnswerAsync();
             }
 
-            _keysDown.Add(PhysicalKey.V);
-            Send(keyDown);
+            _pasteKeyPressed = true;
+            PressKey(key, symbol, down: true, modifiers);
             if (_pasteReleased)
             {
-                _keysDown.Remove(PhysicalKey.V);
-                var keyUp = (JsonObject)keyDown.DeepClone();
-                keyUp["d"] = 0;
-                Send(keyUp);
+                PressKey(key, symbol, down: false, modifiers);
+                _pasteKey = PhysicalKey.None;
             }
         }
         finally
         {
             _pasting = false;
         }
+    }
+
+    /// <summary>A key of this keyboard to the session: on a Mac in a Windows session through <see cref="CommandKeys"/>, else as it is.</summary>
+    private void PressKey(PhysicalKey key, string? symbol, bool down, KeyModifiers modifiers)
+    {
+        if (_command is null)
+        {
+            SendKey(key, symbol, down);
+            return;
+        }
+
+        foreach (var (physical, press) in _command.Translate(key, down, modifiers))
+        {
+            SendKey(physical, physical == key ? symbol : null, press);
+        }
+    }
+
+    /// <summary>One key down or up, in the engine's message: the scancode (RDP) and the keysym (VNC).</summary>
+    private void SendKey(PhysicalKey key, string? symbol, bool down)
+    {
+        var (scancode, extended) = KeyMap.ScancodeOf(key);
+        var keysym = KeyMap.KeysymOf(key, symbol);
+        if (scancode == 0 && keysym == 0)
+        {
+            return;
+        }
+
+        if (down)
+        {
+            _keysDown.Add(key);
+        }
+        else
+        {
+            _keysDown.Remove(key);
+        }
+
+        Send(new JsonObject
+        {
+            ["t"] = "k",
+            ["s"] = scancode,
+            ["e"] = extended ? 1 : 0,
+            ["d"] = down ? 1 : 0,
+            ["ks"] = keysym,
+            ["ag"] = down && key == PhysicalKey.AltRight ? 1 : 0,
+        });
     }
 
     /// <summary>
@@ -979,6 +1073,8 @@ public sealed partial class SessionView : UserControl, IScreenHost, ISshHost
     private void ReleaseAll()
     {
         _keysDown.Clear();
+        _command?.Reset();
+        _pasteKey = PhysicalKey.None;
         Send(new JsonObject { ["t"] = "r" });
     }
 }

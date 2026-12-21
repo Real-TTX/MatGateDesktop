@@ -15,12 +15,17 @@ namespace MatGate.Core.Business;
 /// session window does not know the difference. The WebSocket (<c>/app/api/screen/&lt;connection&gt;</c>) speaks Matgate's screen
 /// protocol (frames of a 4-byte header length, a JSON header and a payload); the picture comes as "screen.tiles" - pieces of the screen,
 /// BGRX rows in zlib - each acknowledged, which paces Matgate. Keys and pointer go as "screen.input" in the engine's own form; for a
-/// connection the user may only watch, Matgate passes nothing on. Sound as PCM on request (screen.audio), the picture quality can change while it runs (screen.config); the clipboard with text both ways (screen.clip.set / screen.clip; not while watching).
+/// connection the user may only watch, Matgate passes nothing on. Sound as PCM on request (screen.audio), the picture quality can change while it runs (screen.config); the clipboard
+/// both ways with text and - where Matgate's engine takes them (screen.ready clipImage "dib", RDP) - pictures: every screen.clip.* goes to Matgate as the engine's own client
+/// gets it, screen.clip and screen.clip.done come back (not while watching; files would need Matgate's download).
 /// </summary>
 public sealed partial class MatgateScreen : IScreenBackend, IScreenMeter
 {
     /// <summary>The largest message accepted: a whole 4096 x 2304 screen that did not compress at all.</summary>
     private const int MaxMessageBytes = 48 * 1024 * 1024;
+
+    /// <summary>The most a clipboard message may carry: Matgate reads up to 1 MB from an app, header included.</summary>
+    public const int MaxClipPayload = 1024 * 1024 - 16 * 1024;
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
@@ -51,6 +56,7 @@ public sealed partial class MatgateScreen : IScreenBackend, IScreenMeter
     private int _width;
     private int _height;
     private int _colours;
+    private bool _clipImages;
 
     private MatgateScreen(Uri uri, string token, MatgateAccount account, IScreenHost host)
     {
@@ -96,7 +102,8 @@ public sealed partial class MatgateScreen : IScreenBackend, IScreenMeter
 
     public string Name => _desk?.Account.Name ?? _account!.Name;
 
-    public bool ClipImages => false;
+    /// <summary>Pictures go to the session when Matgate's engine takes them there (RDP: screen.ready says clipImage "dib").</summary>
+    public bool ClipImages => _clipImages && _desk is null;
 
     public bool ClipFiles => false;
 
@@ -169,11 +176,21 @@ public sealed partial class MatgateScreen : IScreenBackend, IScreenMeter
 
     public void Clip(string op, JsonObject data, ReadOnlyMemory<byte> payload)
     {
-        // Text goes to the session as Matgate's web app sends it (Matgate lets screen.clip.* through unless the user may only watch).
-        if (op == "screen.clip.set" && !WatchOnly && _desk is null)
+        // Text and pictures go to the session as Matgate's web app sends them (Matgate lets screen.clip.* through unless the user may only
+        // watch); a desk session has no clipboard (plan step 9.2). Matgate's engine answers with screen.clip.done, or "clipfailed".
+        if (!op.StartsWith("screen.clip.", StringComparison.Ordinal) || WatchOnly || _desk is not null)
         {
-            _ = SendAsync(op, data, payload);
+            return;
         }
+
+        // Matgate ends the session at a message over 1 MB from the app: a longer text stays here (pictures come in smaller pieces).
+        if (payload.Length > MaxClipPayload)
+        {
+            _host.Status("clipfailed", T("Der Text ist zu lang für die Zwischenablage einer Sitzung auf dem MatGate-Server (höchstens 1 MB).", "The text is too long for the clipboard of a session on the MatGate server (1 MB at most)."));
+            return;
+        }
+
+        _ = SendAsync(op, data, payload);
     }
 
     public Task<ClipPiece> ClipReadAsync(string token, int index, long offset, CancellationToken cancellationToken) =>
@@ -306,6 +323,7 @@ public sealed partial class MatgateScreen : IScreenBackend, IScreenMeter
             case "screen.ready":
                 WatchOnly = data["watchOnly"]?.GetValue<bool>() == true;
                 _colours = Number(data, "colours");
+                _clipImages = ScreenText(data, "clipImage") == "dib";
                 if (_desk is not null)
                 {
                     SetPhase(DeskPhase.Open);
@@ -373,6 +391,10 @@ public sealed partial class MatgateScreen : IScreenBackend, IScreenMeter
                     _host.Event(op, data, payload);
                 }
 
+                break;
+            case "screen.clip.done":
+                // The session took what went there (after a paste Matgate's engine pressed Ctrl+V there and let Ctrl go).
+                _host.Event(op, data, payload);
                 break;
             case "screen.status":
                 _host.Status(ScreenText(data, "state") ?? "", ScreenText(data, "message"));

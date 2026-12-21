@@ -528,6 +528,75 @@ public sealed class MatgateTests
         listener.Stop();
     }
 
+    [Fact]
+    public async Task ASessionOnMatgateSharesTextAndPicturesAndTellsWhenTheSessionTookThem()
+    {
+        using var data = new TestData();
+        var matgate = new FakeMatgate();
+        MatgateService.HandlerForTests = () => matgate;
+        var account = AddAccount();
+        await MatgateService.SignInAsync(account.Id, Browser(matgate));
+        var connection = new RemoteConnection
+        {
+            Name = "ERP", Host = "erp", Via = ConnectVia.Matgate, MatgateAccountId = account.Id, MatgateConnectionId = Guid.NewGuid(), SessionOnMatgate = true,
+        };
+
+        var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        var matgateSide = new TaskCompletionSource<WebSocket>();
+        MatgateRelay.ConnectForTests = async (_, _, cancellationToken) =>
+        {
+            var client = new TcpClient();
+            await client.ConnectAsync(IPAddress.Loopback, ((IPEndPoint)listener.LocalEndpoint).Port, cancellationToken);
+            var far = await listener.AcceptTcpClientAsync(cancellationToken);
+            matgateSide.SetResult(WebSocket.CreateFromStream(far.GetStream(), isServer: true, subProtocol: null, keepAliveInterval: TimeSpan.Zero));
+            return WebSocket.CreateFromStream(client.GetStream(), isServer: false, subProtocol: null, keepAliveInterval: TimeSpan.Zero);
+        };
+
+        var host = new RecordingHost();
+        await using var screen = (MatgateScreen)await SessionTargets.BackendAsync(connection, SessionTargets.LoginOf(connection), 1280, 720, host, CancellationToken.None);
+        var connecting = screen.ConnectAsync(CancellationToken.None);
+        var far = await matgateSide.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        // Matgate's engine takes pictures for this connection (RDP): the session view sends them, as the engine's own client.
+        Assert.False(screen.ClipImages);
+        await Send(far, "screen.ready", new() { ["width"] = 4, ["height"] = 2, ["clipImage"] = "dib", ["clipFiles"] = true });
+        await connecting.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.True(screen.ClipImages);
+        Assert.False(screen.ClipFiles); // files would need Matgate's download
+
+        screen.Clip("screen.clip.begin", new() { ["id"] = "b1", ["kind"] = "image", ["paste"] = true }, default);
+        screen.Clip("screen.clip.chunk", new() { ["id"] = "b1", ["index"] = 0, ["offset"] = 0 }, new byte[] { 40, 0, 0, 0 });
+        screen.Clip("screen.clip.end", new() { ["id"] = "b1" }, default);
+        var begin = await ReceiveWithPayload(far);
+        var chunk = await ReceiveWithPayload(far);
+        var end = await ReceiveWithPayload(far);
+        Assert.Equal(["screen.clip.begin", "screen.clip.chunk", "screen.clip.end"], new[] { begin.Op, chunk.Op, end.Op });
+        Assert.True(begin.Data["paste"]!.GetValue<bool>());
+        Assert.Equal(new byte[] { 40, 0, 0, 0 }, chunk.Payload.ToArray());
+
+        // The session took it: the answer reaches the session view (it then counts as agreed, and Ctrl goes down again after a paste).
+        await Send(far, "screen.clip.done", new() { ["paste"] = true });
+        for (var wait = 0; wait < 50 && !host.Events.Contains("screen.clip.done"); wait++)
+        {
+            await Task.Delay(20);
+        }
+
+        Assert.Contains("screen.clip.done", host.Events);
+
+        // Matgate ends the session at a message over 1 MB from an app: such a text stays here, and the view hears it failed.
+        screen.Clip("screen.clip.set", new() { ["paste"] = false }, new byte[MatgateScreen.MaxClipPayload + 1]);
+        Assert.Contains("clipfailed", host.States);
+        screen.Clip("screen.clip.set", new() { ["paste"] = false }, System.Text.Encoding.UTF8.GetBytes("passt"));
+        var set = await ReceiveWithPayload(far);
+        Assert.Equal(("screen.clip.set", "passt"), (set.Op, System.Text.Encoding.UTF8.GetString(set.Payload.Span)));
+
+        var running = screen.RunAsync(CancellationToken.None);
+        await Send(far, "screen.ended", new() { ["message"] = "Abgemeldet." });
+        Assert.Equal("Abgemeldet.", await running.WaitAsync(TimeSpan.FromSeconds(5)));
+        listener.Stop();
+    }
+
     private static Task Send(WebSocket socket, string op, System.Text.Json.Nodes.JsonObject data, byte[]? payload = null) =>
         socket.SendAsync(MatgateScreen.Encode(op, data, payload), WebSocketMessageType.Binary, true, CancellationToken.None);
 
@@ -554,6 +623,10 @@ public sealed class MatgateTests
 
         public List<string> Statuses { get; } = [];
 
+        public List<string> States { get; } = [];
+
+        public System.Collections.Concurrent.ConcurrentBag<string> Events { get; } = [];
+
         void Matgate.Display.IScreenHost.Dirty(int x, int y, int width, int height) => Dirty.Add((x, y, width, height));
 
         public void Cursor(int hotX, int hotY, int width, int height, ReadOnlySpan<byte> rgba)
@@ -570,13 +643,18 @@ public sealed class MatgateTests
 
         public void Event(string op, System.Text.Json.Nodes.JsonObject data, ReadOnlyMemory<byte> payload = default)
         {
+            Events.Add(op);
             if (op == "screen.clip")
             {
                 Clips.Add(System.Text.Encoding.UTF8.GetString(payload.Span));
             }
         }
 
-        public void Status(string state, string? message = null) => Statuses.Add(message ?? state);
+        public void Status(string state, string? message = null)
+        {
+            States.Add(state);
+            Statuses.Add(message ?? state);
+        }
 
         public Task<Matgate.Display.ScreenCredentials?> AskAsync(string[] need, string userName, string domain, bool failed, CancellationToken cancellationToken) =>
             Task.FromResult<Matgate.Display.ScreenCredentials?>(new Matgate.Display.ScreenCredentials(userName, "geheim", domain));

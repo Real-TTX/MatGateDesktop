@@ -8,6 +8,7 @@ using Avalonia.Input;
 using Avalonia.Input.Platform;
 using Avalonia.Media;
 using Avalonia.Threading;
+using MatGate.Core.Infrastructure;
 using MatGate.Core.Terminal;
 
 namespace MatGate.Sessions;
@@ -279,16 +280,18 @@ public sealed class TerminalView : Control
             return;
         }
 
-        var mac = OperatingSystem.IsMacOS();
+        var mac = MacKeysForTests ?? OperatingSystem.IsMacOS();
         var command = mac ? e.KeyModifiers.HasFlag(KeyModifiers.Meta) : e.KeyModifiers.HasFlag(KeyModifiers.Control) && e.KeyModifiers.HasFlag(KeyModifiers.Shift);
-        if (command && e.Key == Key.C)
+        // Windows as Windows Terminal: Ctrl+C copies while something is selected (else it stops the program), Ctrl+V pastes.
+        var control = !mac && e.KeyModifiers == KeyModifiers.Control;
+        if ((command || (control && HasSelection)) && e.Key == Key.C)
         {
             e.Handled = true;
-            _ = CopyAsync();
+            _ = CopyAsync(dismiss: control);
             return;
         }
 
-        if ((command && e.Key == Key.V) || (e.Key == Key.Insert && e.KeyModifiers == KeyModifiers.Shift))
+        if (((command || control) && e.Key == Key.V) || (e.Key == Key.Insert && e.KeyModifiers == KeyModifiers.Shift))
         {
             e.Handled = true;
             _ = PasteAsync();
@@ -373,23 +376,67 @@ public sealed class TerminalView : Control
         return builder.ToString();
     }
 
-    private async Task CopyAsync()
-    {
-        if (HasSelection && TopLevel.GetTopLevel(this)?.Clipboard is { } clipboard)
-        {
-            await clipboard.SetTextAsync(SelectedText());
-        }
-    }
+    /// <summary>Tests: whether the keys are a Mac's (Cmd+C / Cmd+V); null: this computer decides.</summary>
+    internal static bool? MacKeysForTests { get; set; }
 
-    private async Task PasteAsync()
+    /// <summary>What the clipboard did last when it failed (tests); empty after it worked.</summary>
+    internal string ClipboardProblem { get; private set; } = "";
+
+    /// <summary>The selection to the clipboard; after Ctrl+C (<paramref name="dismiss"/>) the selection goes away, as in Windows Terminal: Ctrl+C again stops the program.</summary>
+    internal async Task CopyAsync(bool dismiss = false)
     {
-        if (TopLevel.GetTopLevel(this)?.Clipboard is not { } clipboard || await clipboard.TryGetTextAsync() is not { Length: > 0 } text)
+        if (!HasSelection || TopLevel.GetTopLevel(this)?.Clipboard is not { } clipboard)
         {
             return;
         }
 
-        Paste(text);
+        var text = SelectedText();
+        try
+        {
+            await clipboard.SetTextAsync(text);
+            ClipboardProblem = "";
+            if (dismiss)
+            {
+                ClearSelection();
+            }
+        }
+        catch (Exception exception) when (IsClipboardError(exception))
+        {
+            ClipboardProblem = exception.Message;
+            Log.Warning($"Terminal: copying to the clipboard failed: {exception.GetType().Name}: {exception.Message}");
+        }
     }
+
+    internal async Task PasteAsync()
+    {
+        if (TopLevel.GetTopLevel(this)?.Clipboard is not { } clipboard)
+        {
+            return;
+        }
+
+        string? text;
+        try
+        {
+            text = await clipboard.TryGetTextAsync();
+            ClipboardProblem = "";
+        }
+        catch (Exception exception) when (IsClipboardError(exception))
+        {
+            ClipboardProblem = exception.Message;
+            Log.Warning($"Terminal: reading the clipboard failed: {exception.GetType().Name}: {exception.Message}");
+            return;
+        }
+
+        if (text is { Length: > 0 })
+        {
+            Paste(text);
+        }
+    }
+
+    /// <summary>What a clipboard throws when another program holds it or a format fails (Avalonia tries ten times first).</summary>
+    private static bool IsClipboardError(Exception exception) =>
+        exception is TimeoutException or IOException or InvalidOperationException or ArgumentException or UnauthorizedAccessException
+            or NotSupportedException or System.Runtime.InteropServices.ExternalException or ObjectDisposedException;
 
     /// <summary>Text as if pasted: line ends become Enter; bracketed when the program asked for it (it then does not run line by line).</summary>
     public void Paste(string text)
@@ -582,7 +629,7 @@ public sealed class TerminalView : Control
         _selectionEnd = (cell.Row, end);
     }
 
-    private void SelectAll()
+    internal void SelectAll()
     {
         _selectionStart = (-Buffer.ScrollbackCount, 0);
         _selectionEnd = (Buffer.Rows - 1, Buffer.Columns);
