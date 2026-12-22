@@ -66,7 +66,7 @@ program); closing the main window then ends MatGate – with connected sessions 
 - `MatGate.exe --self-test <report>` checks the published (trimmed) program; CI runs it after every Windows publish.
 - **The MatCloud contract** (`src/MatGate.Core/MatCloud/`) is a COPY: change it in MatCloud, copy it with
   `node ../MatCloud/tools/contract-copy.js src/MatGate.Core`.
-- **MatDesktop** (`src/MatGate/MatDesktop/`) is a COPY from MatDesign (0.6.1): never edit it here.
+- **MatDesktop** (`src/MatGate/MatDesktop/`) is a COPY from MatDesign (0.6.2): never edit it here.
   The macOS menu of the program is MatDesktop's (`DisableDefaultApplicationMenuItems = true` in the MacOSPlatformOptions of `Program.BuildAvaloniaApp` – not `UseMatAppMenu()`: Avalonia keeps only the last options of a type –, `MatAppMenu.Install` in `App.Initialize`):
   "Über MatGate" opens the About page, "Einstellungen …" (⌘,) the settings page – both bring the main window to the front first –, "MatGate beenden" (⌘Q) the end of the tray's "Beenden".
 - **Mat.Remote** is Matgate's: change it in Matgate (`Mat.Remote/`), push there, then move the submodule
