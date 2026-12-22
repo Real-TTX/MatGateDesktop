@@ -470,7 +470,7 @@ public sealed partial class UiTests
 
             Assert.True(view.LocalNetworkSettingsButton.IsVisible);
             Assert.False(view.ReconnectButton.IsVisible);
-            Assert.Contains("Lokales Netzwerk", view.MessageText);
+            Assert.Equal(SessionView.LocalNetworkText, view.MessageText);
             Assert.Contains(view.LocalNetworkSettingsButton, view.MessageCard.GetLogicalDescendants());
             Save(window, "session-local-network");
             view.LocalNetworkSettingsButton.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Avalonia.Controls.Button.ClickEvent));
@@ -484,7 +484,7 @@ public sealed partial class UiTests
 
             Assert.False(view.LocalNetworkSettingsButton.IsVisible);
             Assert.True(view.ReconnectButton.IsVisible);
-            Assert.DoesNotContain("Lokales Netzwerk", view.MessageText);
+            Assert.NotEqual(SessionView.LocalNetworkText, view.MessageText);
             window.Close();
 
             // Not allowed in time: the session ends with the way to the setting and "Neu verbinden".
@@ -499,7 +499,7 @@ public sealed partial class UiTests
 
             Assert.True(view.ReconnectButton.IsVisible);
             Assert.True(view.LocalNetworkSettingsButton.IsVisible);
-            Assert.Contains("„Neu verbinden“", view.MessageText);
+            Assert.Equal(SessionView.LocalNetworkText, view.MessageText);
             window.Close();
         }
         finally
