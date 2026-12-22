@@ -95,7 +95,7 @@ cat > "$app/Contents/Info.plist" <<PLIST
   <key>CFBundleDevelopmentRegion</key>
   <string>de</string>
   <key>NSLocalNetworkUsageDescription</key>
-  <string>MatGate verbindet sich mit Rechnern in deinem lokalen Netzwerk (Remote Desktop, VNC, SSH).</string>
+  <string>MatGate verbindet sich mit Rechnern in deinem Netzwerk.</string>
   <key>NSAppleEventsUsageDescription</key>
   <string>MatGate öffnet SSH-Verbindungen im Terminal.</string>
 </dict>
@@ -108,6 +108,12 @@ for lang in de en Base; do
   mkdir -p "$app/Contents/Resources/$lang.lproj"
   printf '"CFBundleDisplayName" = "MatGate";\n"CFBundleName" = "MatGate";\n' > "$app/Contents/Resources/$lang.lproj/InfoPlist.strings"
 done
+
+# A UUID of its own, before signing: with the one of every .NET program macOS takes MatGate for another app and never asks for "Lokales Netzwerk".
+perl "$root/scripts/macho-uuid.pl" "$app/Contents/MacOS/MatGate" "info.schmoldt.matgate.desktop/$arch"
+if [ -n "$cli" ]; then
+  perl "$root/scripts/macho-uuid.pl" "$app/Contents/MacOS/matgate-cli" "info.schmoldt.matgate.cli/$arch"
+fi
 
 # Ad-hoc signature: Apple Silicon runs only signed code. A Developer ID signature + notarization can replace it later.
 codesign --force --deep --sign - "$app"

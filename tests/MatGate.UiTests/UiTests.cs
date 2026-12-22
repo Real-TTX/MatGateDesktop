@@ -809,7 +809,8 @@ public sealed partial class UiTests
     private static void Save(Window window, string name)
     {
         AvaloniaHeadlessPlatform.ForceRenderTimerTick();
-        var frame = window.CaptureRenderedFrame();
+        // "using" keeps the picture until it is written: nothing uses it after Save, so its pixels could be freed while Skia still encodes them (0xC0000005 on CI, 22.12.2026).
+        using var frame = window.CaptureRenderedFrame();
         Assert.NotNull(frame);
         if (ShotFolder is null)
         {
