@@ -61,7 +61,8 @@ public sealed class ViewSwitch : StackPanel
 
     private static ToggleButton Choice(string icon, string text)
     {
-        var choice = new ToggleButton { Padding = new Thickness(10, 5), Background = Brushes.Transparent, BorderThickness = new Thickness(0), Content = new IconLabel { Icon = icon, Text = text } };
+        var choice = new ToggleButton { Padding = new Thickness(10, 5), BorderThickness = new Thickness(0), Content = new IconLabel { Icon = icon, Text = text } };
+        choice.Use(BackgroundProperty, "Mat.Surface2"); // the ground of the switch; the chosen one is filled by its look
         AutomationProperties.SetName(choice, text);
         return choice;
     }
@@ -89,9 +90,8 @@ public static class ConnectionCards
 {
     private const double WideRow = 720;
 
-    /// <summary>The tile of a protocol in its own colour (the colours of MatGate in the browser).</summary>
-    public static Border ProtocolTile(ConnectionProtocol protocol, double size, double iconSize) =>
-        Ui.IconTile(Protocols.Of(protocol).Icon, size, iconSize, $"MatGate.{ColourOf(protocol)}Soft", $"MatGate.{ColourOf(protocol)}");
+    /// <summary>The tile with the icon of a protocol.</summary>
+    public static Border ProtocolTile(ConnectionProtocol protocol, double size, double iconSize) => Ui.IconTile(Protocols.Of(protocol).Icon, size, iconSize);
 
     /// <summary>One line: name and address, kind, folder, last use, the star and <paramref name="end"/> (a button).</summary>
     public static Control Row(RemoteConnection connection, Action<string> showError, Control? end = null)
@@ -144,8 +144,6 @@ public static class ConnectionCards
     }
 
     public static bool IsOpen(RemoteConnection connection) => SessionHub.OpenSessions.Any(view => view.Connection.Id == connection.Id && view.IsConnected);
-
-    private static string ColourOf(ConnectionProtocol protocol) => protocol.ToString();
 
     private static StackPanel NameAndAddress(RemoteConnection connection, bool withUser)
     {
