@@ -36,6 +36,12 @@ public static class AppPaths
     /// <summary>The host keys of the SSH servers this computer trusts (per computer).</summary>
     public static string KnownHostsFile => Path.Combine(DataDirectory, "known_hosts.json");
 
+    /// <summary>
+    /// What terminal servers issue to this computer (Remote Desktop licences "per device") and the id they know it by. Never synced:
+    /// both belong to this computer, and without them every start would use up another licence of the server.
+    /// </summary>
+    public static string RemoteDesktopLicenceDirectory => Path.Combine(DataDirectory, "rdp-licenses");
+
     /// <summary>True when a developer or a test pointed MatGate to its own folder: it is then its own instance.</summary>
     public static bool HasOverride => _dataDirectoryOverride is not null;
 
