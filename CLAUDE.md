@@ -113,7 +113,8 @@ src/MatGate.Core       (no UI) models, business layer (static classes), infrastr
   Infrastructure/       LibraryStore (library.json + vault.json, atomic writes, the cloud's pending rows), MatgateStore (matgate/<account>.json), KnownHostsStore (known_hosts.json),
                         LoopbackCallback (the browser comes back to 127.0.0.1), SettingsStore, TokenStore
                         (DPAPI / Keychain, per SecretKind: Cloud, Vault, Matgate, Desk), CloudClient, AppPaths, AppInfo, AppClock, Log,
-                        ProblemReports
+                        ProblemReports; the licences terminal servers issue to this computer and its id: AppPaths.RemoteDesktopLicenceDirectory (rdp-licenses), handed to the engine in App.Start
+                        (`RdpLicenseStore.Default` - without it they are gone when MatGate ends and every start uses up another one); never synced
   Platform/             WindowActivation, ClipboardChanges (the clipboard's change number without opening it: GetClipboardSequenceNumber / NSPasteboard changeCount), Windows/ShellLink, Windows/EnvironmentChange
 src/MatGate            (Avalonia app)
   App / Program         start-up, setup mode, single instance, tray, cloud sync; the end closes the sessions; MainWindow.ExitRequested ends it like the
