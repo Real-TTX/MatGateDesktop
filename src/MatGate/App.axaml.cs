@@ -5,6 +5,7 @@ using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
 using Avalonia.Threading;
 using MatDesktop;
+using Matgate.Display.Rdp;
 using MatGate.Core.Business;
 using MatGate.Core.Infrastructure;
 using MatGate.Core.Models;
@@ -157,6 +158,9 @@ public partial class App : Application
         Dispatcher.UIThread.UnhandledException += OnUnhandledException;
         UiWatchdog.Start();
         Log.Info($"MatGate {AppInfo.Version} starting on {UpdateService.PlatformKey} ({string.Join(' ', args)})");
+
+        // Before the first session: without a folder the engine keeps the licences of terminal servers only until MatGate ends.
+        RdpLicenseStore.Default = new RdpLicenseStore(AppPaths.RemoteDesktopLicenceDirectory) { Log = Log.Warning };
 
         if (!SettingsService.Get().FirstStartDone)
         {
