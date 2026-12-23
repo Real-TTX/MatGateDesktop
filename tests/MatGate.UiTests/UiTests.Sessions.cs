@@ -321,7 +321,7 @@ public sealed partial class UiTests
         view.RevealBarNow();
         Assert.True(view.IsFullBarShown);
         Assert.False(view.IsHandleShown);
-        var names = view.FullBar.GetLogicalDescendants().OfType<Button>().Select(AutomationProperties.GetName).ToList();
+        var names = view.FullBar.GetLogicalDescendants().OfType<Button>().Where(button => button.IsVisible).Select(AutomationProperties.GetName).ToList();
         Assert.Equal(["Menü der Sitzung", "Minimieren", "Vollbild beenden", "Trennen"], names);
         Assert.Contains(view.FullBar.GetLogicalDescendants().OfType<TextBlock>(), text => text.Text == "Terminalserver");
 

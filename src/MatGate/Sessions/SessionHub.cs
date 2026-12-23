@@ -29,6 +29,9 @@ public static class SessionHub
     /// <summary>Every open session, tab or window, in the order they were opened.</summary>
     public static IReadOnlyList<SessionView> OpenSessions => Views;
 
+    /// <summary>At least one session is connected.</summary>
+    public static bool IsAnyConnected => Views.Any(view => view.IsConnected);
+
     internal static IEnumerable<SessionWindow> Windows => InWindows.Values;
 
     /// <summary>Opens a connection's session where the settings say (or shows it when it is open already).</summary>
@@ -113,7 +116,7 @@ public static class SessionHub
     /// </summary>
     public static async Task<bool> ConfirmExitAsync(Window? owner)
     {
-        var connected = Views.Where(view => view.IsConnected).Select(view => view.Connection.Name).ToList();
+        var connected = Views.Where(view => view.IsConnected).Select(view => view.Connection).ToList();
         if (connected.Count == 0 || !SettingsService.Get().ConfirmCloseSession)
         {
             return true;
@@ -207,7 +210,7 @@ public static class SessionHub
             // Back over its monitors when it has some, else full screen on and off.
             if (window.Spanned.Count == 0 && window.WindowState != WindowState.FullScreen && monitors.Count > 0)
             {
-                window.Span(monitors);
+                Span(view, window, monitors);
             }
             else
             {
@@ -226,16 +229,62 @@ public static class SessionHub
         var created = ToWindow(view);
         if (monitors.Count > 0)
         {
-            created.Span(monitors);
+            Span(view, created, monitors);
             return;
         }
 
         created.WindowState = WindowState.FullScreen;
     }
 
+    /// <summary>
+    /// "Monitore" in a running session: over the monitors of this setting ("all", "1,3"), or in its tab or window ("one"). The choice stays
+    /// with the connection; the server follows at once, or MatGate connects again when it does not do that (<see cref="SessionView.FollowMonitorsAsync"/>).
+    /// </summary>
+    internal static void UseMonitors(SessionView view, string setting)
+    {
+        var available = AvailableMonitors();
+        var before = SessionDisplay.MonitorsFor(view.Connection, available);
+        view.KeepMonitors(setting);
+        var monitors = SessionDisplay.MonitorsFor(view.Connection, available);
+
+        // The server is asked first: the size of the window it moves into counts only for a desktop of one monitor.
+        _ = view.FollowMonitorsAsync(monitors, reconnect: true);
+        var window = InWindows.GetValueOrDefault(view);
+        if (monitors.Count > 0)
+        {
+            if (window is null)
+            {
+                FromTab.Add(view);
+                LeaveTab(view);
+                window = ToWindow(view);
+            }
+
+            window.Span(monitors);
+        }
+        else if (before.Count > 0 && window is not null && (window.Spanned.Count > 0 || window.WindowState == WindowState.FullScreen))
+        {
+            FullScreen(view); // out of it: back into its tab, or a window again
+        }
+    }
+
+    /// <summary>The window over these monitors, and the desktop on them (it may have had others: a monitor was plugged in, the setting changed).</summary>
+    private static void Span(SessionView view, SessionWindow window, IReadOnlyList<ScreenMonitor> monitors)
+    {
+        _ = view.FollowMonitorsAsync(monitors, reconnect: false);
+        window.Span(monitors);
+    }
+
+    /// <summary>Tests: the monitors of this computer.</summary>
+    internal static IReadOnlyList<ScreenMonitor>? MonitorsForTests { get; set; }
+
     /// <summary>The monitors of this computer, in pixels (from any window MatGate has).</summary>
     public static IReadOnlyList<ScreenMonitor> AvailableMonitors()
     {
+        if (MonitorsForTests is { } given)
+        {
+            return given;
+        }
+
         TopLevel? top = Main;
         if (top is null && Avalonia.Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {

@@ -39,6 +39,8 @@ public sealed class MatgateConnectionForm : UserControl
     private readonly TextBlock _passwordNote = new() { TextWrapping = TextWrapping.Wrap };
     private readonly ComboBox _keyboard = new() { ItemsSource = KeyboardLayouts.Select(layout => layout.Name).ToList(), MinWidth = 260 };
     private readonly ToggleSwitch _ignoreCertificate = new() { OnContent = "", OffContent = "" };
+    private bool _certificateChosen;
+    private bool _settingCertificate;
     private readonly TextBox _notes = new() { AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MinHeight = 140 };
     private readonly TextBox _url = new() { Watermark = "https://intranet.example.com" };
     private readonly TextBox _rootPath = new() { Watermark = T("/home/anna oder freigabe/ordner", "/home/anna or share/folder") };
@@ -60,6 +62,7 @@ public sealed class MatgateConnectionForm : UserControl
         AutomationProperties.SetName(_name, "Name");
         AutomationProperties.SetName(_host, T("Adresse", "Address"));
         _protocol.SelectionChanged += (_, _) => ApplyProtocol();
+        _ignoreCertificate.IsCheckedChanged += (_, _) => _certificateChosen |= !_settingCertificate;
 
         var general = _layout.AddTab(T("Allgemein", "General"));
         var signIn = _layout.AddTab(T("Anmeldung", "Sign-in"));
@@ -160,6 +163,7 @@ public sealed class MatgateConnectionForm : UserControl
         _keptLayout = draft.KeyboardLayout;
         _keyboard.SelectedIndex = KeyboardLayouts.ToList().FindIndex(layout => layout.Id == draft.KeyboardLayout);
         _ignoreCertificate.IsChecked = draft.IgnoreCertificate;
+        _certificateChosen = false;
         _notes.Text = draft.Notes;
         _url.Text = draft.Url;
         _rootPath.Text = draft.RootPath;
@@ -189,6 +193,14 @@ public sealed class MatgateConnectionForm : UserControl
     private void ApplyProtocol()
     {
         var protocol = (ConnectionProtocol)Math.Max(0, _protocol.SelectedIndex);
+        // A new connection: a remote desktop answers with a certificate of its own, everything else is checked - until the person sets the switch.
+        if (_existing is null && !_certificateChosen)
+        {
+            _settingCertificate = true;
+            _ignoreCertificate.IsChecked = protocol == ConnectionProtocol.Rdp;
+            _settingCertificate = false;
+        }
+
         _port.Watermark = F("Standard: {0}", "Default: {0}", RemoteConnection.DefaultPort(protocol));
         var kind = protocol.KindOf();
         _domainField.IsVisible = protocol.HasDomain();

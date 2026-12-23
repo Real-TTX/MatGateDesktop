@@ -21,6 +21,84 @@ public sealed class SessionLocalEndToEndTests
     private static readonly string? Host = Environment.GetEnvironmentVariable("MATGATE_E2E_DESKTOP");
     private static readonly int[] Ports = (Environment.GetEnvironmentVariable("MATGATE_E2E_PORTS") ?? "3389,3390,5901").Split(',').Select(int.Parse).ToArray();
 
+    /// <summary>Two monitors and back in one connection: the server really changes its desktop (xrdp 0.10, its channel for the display).</summary>
+    [AvaloniaFact]
+    public void Rdp_session_goes_over_two_monitors_and_back_while_it_runs()
+    {
+        if (Host is null)
+        {
+            return; // opt-in
+        }
+
+        using var data = new TestData();
+        SettingsService.Update(settings => settings with { ConfirmCloseSession = false });
+        SessionHub.MonitorsForTests = [new(0, 0, 1600, 900, true), new(1600, 100, 1280, 720, false)];
+        var credential = CredentialService.Save(new StoredCredential { Name = "Test", UserName = "demo" }, "demo-only-pw");
+        var connection = LibraryService.SaveConnection(new RemoteConnection
+        {
+            Name = "Testdesktop über zwei Monitore", Host = Host, Port = Ports[0], CredentialId = credential.Id, Monitors = "one", KeyboardLayout = 0x409,
+        });
+        var window = SessionWindow.Show(connection);
+        var view = window.View;
+        var starts = 0;
+        view.StateChanged += (_, _) => starts += view.IsConnected ? 0 : 1;
+        try
+        {
+            Pump(40, () => view.IsConnected && view.HasPicture);
+            Assert.True(view.IsConnected, $"not connected: {view.StateText}");
+            Pump(5, () => false); // the desktop comes up
+            var alone = view.PictureSize;
+            Assert.True(alone.Width <= 1600, $"one monitor: {alone}");
+
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            SessionHub.UseMonitors(view, "all");
+            Pump(20, () => view.PictureSize == new Avalonia.PixelSize(2880, 900));
+            Assert.Equal(new Avalonia.PixelSize(2880, 900), view.PictureSize);
+            Console.WriteLine($"over two monitors after {clock.ElapsedMilliseconds} ms");
+            Pump(3, () => false);
+            Assert.Equal(0, starts); // the same connection
+            Shot(window, "e2e-two-monitors");
+            if (Environment.GetEnvironmentVariable("MATGATE_E2E_HOLD") is { } hold)
+            {
+                Pump(int.Parse(hold), () => false); // time to look at the server (xrandr --listmonitors)
+            }
+
+            // The second one alone in the window: its part of the picture.
+            SessionHub.FullScreen(view);
+            view.ShowMonitor(1);
+            Pump(5, () => view.PictureSize == new Avalonia.PixelSize(1280, 720));
+            Assert.Equal(new Avalonia.PixelRect(1600, 100, 1280, 720), view.ShownRegion);
+            Shot(window, "e2e-second-monitor");
+
+            SessionHub.UseMonitors(view, "one");
+            Pump(20, () => view.PictureSize.Width < 1600 && view.ShownRegion.X == 0);
+            Pump(3, () => false);
+            Assert.True(view.PictureSize.Width < 1600, $"one monitor again: {view.PictureSize}");
+            Assert.False(view.MonitorSwitch.Box.IsVisible);
+            Assert.Equal(0, starts);
+            Shot(window, "e2e-one-monitor-again");
+        }
+        finally
+        {
+            SessionHub.MonitorsForTests = null;
+            window.Close();
+            foreach (var line in Directory.GetFiles(MatGate.Core.Infrastructure.AppPaths.LogDirectory).SelectMany(File.ReadAllLines).Where(line => line.Contains("monitor") || line.Contains("followed")))
+            {
+                Console.WriteLine(line);
+            }
+        }
+
+        static void Shot(Window window, string name)
+        {
+            if (Environment.GetEnvironmentVariable("MATGATE_SCREENSHOTS") is { } shots)
+            {
+                Directory.CreateDirectory(shots);
+                using var frame = window.CaptureRenderedFrame();
+                frame?.Save(Path.Combine(shots, name + ".png"));
+            }
+        }
+    }
+
     [AvaloniaFact]
     public void Rdp_session_brings_a_drive_the_clipboard_and_its_status()
     {

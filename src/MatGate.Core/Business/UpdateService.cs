@@ -123,9 +123,10 @@ public static class UpdateService
     /// <summary>
     /// Downloads the new version, checks its SHA-256 and starts its installation. The caller ends the application
     /// right afterwards (Windows: the update would end it anyway; macOS: the bundle is replaced once it has ended).
+    /// <paramref name="mayStart"/> is asked once more when everything is downloaded; false: nothing was started, and that is the answer.
     /// </summary>
-    public static async Task DownloadAndStartInstallerAsync(UpdateManifest manifest, IProgress<double>? progress = null,
-        CancellationToken cancellationToken = default, bool showWindowAfter = false)
+    public static async Task<bool> DownloadAndStartInstallerAsync(UpdateManifest manifest, IProgress<double>? progress = null,
+        CancellationToken cancellationToken = default, bool showWindowAfter = false, Func<bool>? mayStart = null)
     {
         AccessPolicy.EnsureUpdatesAllowed();
         // every build replaces the package of the rolling channel: the manifest of an earlier check may name one that is gone
@@ -169,11 +170,15 @@ public static class UpdateService
             // replaced by a newer build while it downloaded: that one (its build number is higher, so this ends)
             if (await NewerManifestAsync(manifest, cancellationToken) is { } newer)
             {
-                await DownloadAndStartInstallerAsync(newer, progress, cancellationToken, showWindowAfter);
-                return;
+                return await DownloadAndStartInstallerAsync(newer, progress, cancellationToken, showWindowAfter, mayStart);
             }
 
             throw new BusinessException(T("Das heruntergeladene Update ist beschädigt (Prüfsumme stimmt nicht).", "The downloaded update is damaged (the checksum does not match)."));
+        }
+
+        if (mayStart?.Invoke() == false)
+        {
+            return false;
         }
 
         Log.Info($"Starting update to {manifest.Version}");
@@ -192,7 +197,7 @@ public static class UpdateService
                     MacAppBundle.StartReplacement(packagePath); // unpacking takes a moment: not on the UI thread
                 }
             }, cancellationToken);
-            return;
+            return true;
         }
 
         var started = Stopwatch.StartNew();
@@ -205,6 +210,8 @@ public static class UpdateService
         {
             Log.Info($"Starting the update took {started.Elapsed.TotalSeconds:0} s (virus scan of the new program)");
         }
+
+        return true;
     }
 
     /// <summary>
