@@ -22,11 +22,12 @@ namespace MatGate;
 /// The main window: Verbindungen, Ordner, Zugangsdaten, Server (with the pages of a desk server), Einstellungen and About in one window (DESK-03/04). Forms open on top of a
 /// section and "Zurück" (or Esc) returns to where they were opened. Closing the window only hides it when "Anwendung ins Tray minimieren" is
 /// on: MatGate keeps running in the tray / menu bar (sessions stay open); off, closing it ends MatGate (TrayBehavior). The menu is the library as a tree (<see cref="LibraryNav"/>: a folder shows its connections) with
-/// the other sections below it. Keys: Ctrl/Cmd+1…4 the sections (2: the folder page), +, the settings, +B fold the menu, +N a new
+/// the other sections below it. Keys: Ctrl/Cmd+0 Home, +1…4 the sections (2: the folder page), +, the settings, +B fold the menu, +N a new
 /// connection, +F the search, Esc back.
 /// </summary>
 public partial class MainWindow : MatWindow
 {
+    private readonly HomePage _home = new();
     private readonly ConnectionsPage _connections = new();
     private readonly Lazy<FoldersPage> _folders = new(() => new FoldersPage());
     private readonly Lazy<CredentialsPage> _credentials = new(() => new CredentialsPage());
@@ -41,6 +42,7 @@ public partial class MainWindow : MatWindow
     private readonly MatgateConnectionForm _matgateConnectionForm = new();
     private readonly Stack<(Control Page, MatNavItem? Nav)> _history = new();
     private readonly DispatcherTimer _sessionTimer = new() { Interval = TimeSpan.FromSeconds(1) };
+    private readonly MatNavItem _navHome;
     private readonly MatNavItem _navConnections;
     private readonly MatNavItem _navCredentials;
     private readonly MatNavItem _navServers;
@@ -70,7 +72,9 @@ public partial class MainWindow : MatWindow
         var command = Ui.CommandKey.Name;
         _navConnections = Sidebar.ConnectionsItem;
         _navConnections.Shortcut = $"{command}+1";
-        _navConnections.IsCurrent = true;
+        _navHome = Sidebar.HomeItem;
+        _navHome.Shortcut = $"{command}+0";
+        _navHome.IsCurrent = true;
         _navCredentials = new MatNavItem("key", T("Zugangsdaten", "Credentials"), $"{command}+3");
         _navServers = new MatNavItem("server", T("Server", "Servers"), $"{command}+4");
         _navSettings = new MatNavItem("settings", T("Einstellungen", "Settings"), $"{command}+,");
@@ -92,7 +96,7 @@ public partial class MainWindow : MatWindow
         AddToMenuFoot();
         TreeSplitter.DragDelta += (_, _) => TitleBar.BrandWidth = BodyGrid.ColumnDefinitions[0].ActualWidth;
         TreeSplitter.DragCompleted += (_, _) => SettingsService.Remember(current => current with { TreeWidth = BodyGrid.ColumnDefinitions[0].ActualWidth });
-        PageHost.Content = _connections;
+        PageHost.Content = _home;
 
         PlacementChanged += (_, placement) => SettingsService.Remember(current => current with
         {
@@ -103,7 +107,17 @@ public partial class MainWindow : MatWindow
             WindowMode = placement.Mode.ToString(),
         });
 
-        _connectionForm.Closed = message => Back(message, _connections.ShowMessage);
+        _connectionForm.Closed = message => Back(message, (text, severity) =>
+        {
+            if (PageHost.Content == _home)
+            {
+                _home.ShowMessage(text, severity);
+            }
+            else
+            {
+                _connections.ShowMessage(text, severity);
+            }
+        });
         _folderForm.Closed = message => Back(message, (text, severity) => _folders.Value.ShowMessage(text, severity));
         _credentialForm.Closed = message => Back(message, (text, severity) => _credentials.Value.ShowMessage(text, severity));
         _serverForm.Closed = message => Back(message, ShowServerMessage);
@@ -163,6 +177,8 @@ public partial class MainWindow : MatWindow
     public Button VersionButton => Sidebar.VersionButton;
 
     public TextBlock CloudText { get; private set; } = null!;
+
+    public HomePage HomePage => _home;
 
     public ConnectionsPage ConnectionsPage => _connections;
 
@@ -229,6 +245,9 @@ public partial class MainWindow : MatWindow
     }
 
     // ---------------------------------------------------------------------------------------------------------------- sections
+
+    /// <summary>"Home": open sessions, favourites, used last (Ctrl/Cmd+0).</summary>
+    public void ShowHome() => ShowSection(_navHome, _home);
 
     /// <summary>"Alle Verbindungen", or the connections of one folder (the folder is the chosen one in the tree).</summary>
     public void ShowConnections(Guid? folderId = null)
@@ -315,7 +334,7 @@ public partial class MainWindow : MatWindow
     {
         if (_history.Count == 0)
         {
-            ShowConnections();
+            ShowHome();
             return;
         }
 
@@ -613,6 +632,10 @@ public partial class MainWindow : MatWindow
         var withCommand = e.KeyModifiers.HasFlag(Ui.CommandKey.Modifier);
         switch (e.Key)
         {
+            case Key.D0 when withCommand:
+                e.Handled = true;
+                ShowHome();
+                break;
             case Key.D1 when withCommand:
                 e.Handled = true;
                 ShowConnections();
@@ -645,7 +668,11 @@ public partial class MainWindow : MatWindow
                 e.Handled = true;
                 _connections.SearchBox.Focus();
                 break;
-            case Key.Escape when OwnedWindows.Count == 0 && (_history.Count > 0 || PageHost.Content != _connections):
+            case Key.F when withCommand && PageHost.Content == _home:
+                e.Handled = true;
+                _home.SearchBox.Focus();
+                break;
+            case Key.Escape when OwnedWindows.Count == 0 && (_history.Count > 0 || PageHost.Content != _home && PageHost.Content != _connections):
                 e.Handled = true;
                 GoBack();
                 break;
@@ -665,6 +692,10 @@ public partial class MainWindow : MatWindow
         else if (item == _navServers)
         {
             ShowServers();
+        }
+        else if (item == _navHome)
+        {
+            ShowHome();
         }
         else
         {

@@ -140,7 +140,8 @@ public sealed partial class UiTests
 
             window.KeyPressQwerty(PhysicalKey.Escape, RawInputModifiers.None);
             Settle(window);
-            Assert.IsType<ConnectionsPage>(window.CurrentPage);
+            Assert.IsType<HomePage>(window.CurrentPage);
+            Save(window, $"home-{theme}");
         }
 
         Application.Current!.RequestedThemeVariant = Avalonia.Styling.ThemeVariant.Light;
@@ -181,8 +182,8 @@ public sealed partial class UiTests
         Settle(window);
         var saved = Assert.Single(LibraryService.Connections());
         Assert.Equal(("Webserver", ConnectionProtocol.Ssh, "web.example.com"), (saved.Name, saved.Protocol, saved.Host));
-        Assert.IsType<ConnectionsPage>(window.CurrentPage);
-        Assert.Contains("gespeichert", window.ConnectionsPage.Message.Text);
+        Assert.IsType<HomePage>(window.CurrentPage);
+        Assert.Contains("gespeichert", window.HomePage.Message.Text);
         window.Close();
     }
 
@@ -196,6 +197,7 @@ public sealed partial class UiTests
         try
         {
             var window = Open();
+            window.ShowConnections();
             var page = window.ConnectionsPage;
             page.SearchBox.Text = "müller";
             Settle(window);
@@ -462,7 +464,7 @@ public sealed partial class UiTests
         var window = Open(1280, 820);
         var tree = window.LibraryTree;
         Assert.True(tree.IsVisible);
-        Assert.True(window.Menu.ConnectionsItem.IsCurrent);
+        Assert.True(window.Menu.HomeItem.IsCurrent);
         Assert.Equal(["Zugangsdaten", "Server"], window.Menu.Items.Select(item => item.Label));
         string[] Names() => [.. tree.Rows.Where(row => row.Section is null && !row.IsAddServer).Select(row => row.Name)];
         Assert.Equal(["Büro", "Kunden", "Labor", "MatGate Büro"], Names());
@@ -533,6 +535,7 @@ public sealed partial class UiTests
         // only be watched says so, what Matgate allows to change is changed in Matgate.
         window.ShowConnections();
         Settle(window);
+        var clicks = 0;
         void Click(Guid id)
         {
             // the tree is longer than the menu now: the row is scrolled into view first
@@ -540,7 +543,9 @@ public sealed partial class UiTests
             tree.List.ScrollIntoView(index);
             Settle(window);
             var container = (ListBoxItem)tree.List.ContainerFromIndex(index)!;
-            var at = container.TranslatePoint(new Point(container.Bounds.Width / 2, container.Bounds.Height / 2), window)!.Value;
+            // never twice at the same place: scrolled to the end, two rows follow each other there and the clicks would be a double click
+            clicks++;
+            var at = container.TranslatePoint(new Point(container.Bounds.Width / 2 + (clicks % 2 * 30), container.Bounds.Height / 2), window)!.Value;
             window.MouseDown(at, MouseButton.Left);
             window.MouseUp(at, MouseButton.Left);
             Settle(window);

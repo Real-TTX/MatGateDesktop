@@ -23,6 +23,7 @@ public sealed class LibraryNav : Border
     public static readonly StyledProperty<bool> IsFoldedProperty = AvaloniaProperty.Register<LibraryNav, bool>(nameof(IsFolded));
 
     private readonly ContentControl _railHost = new() { HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Top };
+    private readonly StackPanel _main = new() { Spacing = 2 };
     private readonly StackPanel _items = new() { Spacing = 2 };
     private readonly Border _line = new() { Height = 1, Margin = new Thickness(12, 8, 12, 8) };
     private readonly ContentControl _settingsHost = new() { HorizontalContentAlignment = HorizontalAlignment.Stretch };
@@ -65,6 +66,8 @@ public sealed class LibraryNav : Border
         _update.Click += (_, _) => UpdateRequested?.Invoke(this, EventArgs.Empty);
         _fold.Click += (_, _) => IsFolded = !IsFolded;
         ConnectionsItem.Click += (_, _) => Invoke(ConnectionsItem);
+        HomeItem.Click += (_, _) => Invoke(HomeItem);
+        _main.Children.AddRange([HomeItem, ConnectionsItem]);
         Grid.SetColumn(_fold, 1);
         _foot.Children.Add(_version);
         _foot.Children.Add(_fold);
@@ -97,6 +100,9 @@ public sealed class LibraryNav : Border
 
     /// <summary>"Alle Verbindungen": in the open menu between search and tree, folded the first icon of the rail.</summary>
     public MatNavItem ConnectionsItem { get; } = new("monitor", T("Alle Verbindungen", "All connections"));
+
+    /// <summary>"Home", above "Alle Verbindungen" (open and folded).</summary>
+    public MatNavItem HomeItem { get; } = new("home", "Home");
 
     /// <summary>The sections below the tree, in their order.</summary>
     public AvaloniaList<MatNavItem> Items { get; } = [];
@@ -203,7 +209,7 @@ public sealed class LibraryNav : Border
         }
     }
 
-    private IEnumerable<MatNavItem> AllItems() => new[] { ConnectionsItem }.Concat(Items).Append(_settings).OfType<MatNavItem>();
+    private IEnumerable<MatNavItem> AllItems() => new[] { HomeItem, ConnectionsItem }.Concat(Items).Append(_settings).OfType<MatNavItem>();
 
     private void RebuildItems()
     {
@@ -245,16 +251,16 @@ public sealed class LibraryNav : Border
             item.IsFolded = folded;
         }
 
-        // "Alle Verbindungen" moves between the tree (open) and the rail (folded).
+        // "Home" and "Alle Verbindungen" move between the tree (open) and the rail (folded).
         Tree.Above.Content = null;
         _railHost.Content = null;
         if (folded)
         {
-            _railHost.Content = ConnectionsItem;
+            _railHost.Content = _main;
         }
         else
         {
-            Tree.Above.Content = ConnectionsItem;
+            Tree.Above.Content = _main;
         }
 
         Tree.IsVisible = !folded;

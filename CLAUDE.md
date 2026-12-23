@@ -128,12 +128,12 @@ src/MatGate            (Avalonia app)
   MainWindow            starts where it was (MatWindow.RestorePlacement: off the screens connected now centred in its default size, maximised or full screen again
                         on the screen where it was – else the primary one – with normal bounds that fit; PlacementChanged → SettingsService.Remember);
                         MatTitleBar (open sessions in the middle), the menu LibraryNav (in place of MatNav): the library as a tree with
-                        Alle Verbindungen (a folder shows its connections), below Zugangsdaten, Server | Einstellungen; foot: cloud state,
+                        Home (HomePage, the start page) and Alle Verbindungen (a folder shows its connections), below Zugangsdaten, Server | Einstellungen; foot: cloud state,
                         version = About; width at a splitter (remembered), folded a rail. Below the tree: Zugangsdaten, Server (Ctrl/Cmd+4) | Einstellungen; a server of the tree opens the server form, a desk page of it the DeskViewPage. Maximized, its content keeps OffScreenMargin away from the edges (else Windows cuts off the caption buttons and the status bar). Forms on top with a back stack (Zurück/Esc).
-                        Ctrl/Cmd+1…4 (2: the folder page), +, , +N, +F, +B. The X, Alt+F4 and the title bar's close go through CloseToTrayOrExit
+                        Ctrl/Cmd+0 Home, 1…4 (2: the folder page), +, , +N, +F, +B. The X, Alt+F4 and the title bar's close go through CloseToTrayOrExit
                         (on: hide; off: ExitRequested – with connected sessions and "Vor dem Schließen fragen" on only after the question of "Trennen",
                         once: SessionHub.ConfirmExitAsync; "Abbrechen" leaves everything open)
-  Pages/                ConnectionsPage + ConnectionForm (Allgemein | Anmeldung | Anzeige | Gateway | Notizen), FolderPages (list + form),
+  Pages/                HomePage (search, open sessions, favourites, used last), ConnectionsPage (both: ViewSwitch "Liste | Kacheln", the look in Controls/ConnectionCards) + ConnectionForm (Allgemein | Anmeldung | Anzeige | Gateway | Notizen), FolderPages (list + form),
                         CredentialPages (list + form with Verwendung), ServerPages (ServersPage: MatGate servers and MatDesk in one list; ServerForm: Allgemein - name, address, Art, the sign-in of both parts - | Verbindungen of a MatGate server), DeskViewPage (a page of a desk server: Neue Verbindung, Warteschlange - read again every 15 s while shown -, Meine Computer, Einladungen),
                         MatgateConnectionForm (a connection IN Matgate: create/change/delete as Matgate allows), SettingsPage (Allgemein | Sitzungen |
                         MatCloud | Updates | Erweitert), AboutPage

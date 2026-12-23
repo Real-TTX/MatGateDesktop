@@ -4,6 +4,7 @@ using Avalonia.Controls;
 using Avalonia.Controls.Templates;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Styling;
 using MatDesktop;
 using MatGate.Core.Models;
 
@@ -22,6 +23,8 @@ public sealed class ListLayout<T> : UserControl where T : class
     private readonly TextBlock _count = new() { VerticalAlignment = VerticalAlignment.Center };
     private readonly Pager _pager = new(hideWhenSingle: true);
     private readonly ContentControl _empty = new() { Margin = new Thickness(0, 40, 0, 0) };
+
+    private readonly ContentControl _headEnd = new() { VerticalAlignment = VerticalAlignment.Center };
 
     public ListLayout(string title, string intro, string searchWatermark, string listName, Func<T, Control> row)
     {
@@ -53,7 +56,7 @@ public sealed class ListLayout<T> : UserControl where T : class
         };
 
         var page = new DockPanel { Margin = new Thickness(36, 28, 36, 24) };
-        page.Children.Add(Ui.Docked(new TextBlock { Text = title }.Themed("MatText.PageTitle"), Dock.Top));
+        page.Children.Add(Ui.Docked(new DockPanel { Children = { Ui.Docked(_headEnd, Dock.Right), new TextBlock { Text = title }.Themed("MatText.PageTitle") } }, Dock.Top));
         page.Children.Add(Ui.Docked(introText, Dock.Top));
         page.Children.Add(Ui.Docked(Toolbar, Dock.Top));
         page.Children.Add(Ui.Docked(new StackPanel { Margin = new Thickness(0, 0, 0, 8), Children = { _policy, _message } }, Dock.Top));
@@ -115,6 +118,30 @@ public sealed class ListLayout<T> : UserControl where T : class
         _empty.IsVisible = items.Count == 0;
         _count.Text = countText;
         _pager.Show(pageIndex, pageCount, total, pageSize);
+    }
+
+    /// <summary>What stands at the right of the title (the switch "Liste | Kacheln").</summary>
+    public Control? HeadEnd
+    {
+        get => _headEnd.Content as Control;
+        set => _headEnd.Content = value;
+    }
+
+    /// <summary>Compact lines below each other, or tiles side by side; <paramref name="item"/> builds one of them.</summary>
+    public void ShowAs(bool tiles, Func<T, Control> item)
+    {
+        _list.ItemContainerTheme = new ControlTheme(typeof(ListBoxItem))
+        {
+            BasedOn = Ui.Theme("MatCardRow"),
+            Setters =
+            {
+                new Setter(PaddingProperty, tiles ? new Thickness(14, 12) : new Thickness(10, 5)),
+                new Setter(MarginProperty, tiles ? new Thickness(0, 0, 12, 12) : new Thickness(0, 0, 0, 4)),
+            },
+        };
+        _list.ItemsPanel = new FuncTemplate<Panel?>(() => tiles ? new TilePanel() : new VirtualizingStackPanel());
+        ScrollViewer.SetHorizontalScrollBarVisibility(_list, Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled);
+        _list.ItemTemplate = new FuncDataTemplate<T>((each, _) => each is null ? new Panel() : item(each), supportsRecycling: false);
     }
 
     /// <summary>The note of a policy above the list (null hides it).</summary>

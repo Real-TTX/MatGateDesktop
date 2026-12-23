@@ -8,4 +8,94 @@
     (Fluent in the colours of the tokens, a brush per token in light and dark, the control themes of the flat look, the
     icons of the sprite, the lists and choices; every window takes the app's icon from it).
   -->
+  <Application.Resources>
+    <ResourceDictionary>
+      <!-- The colours of the kinds of connections: those of MatGate in the browser (matgate.css, proto-…). -->
+      <ResourceDictionary.ThemeDictionaries>
+        <ResourceDictionary x:Key="Light">
+          <SolidColorBrush x:Key="MatGate.Rdp" Color="#2f7cf6" />
+          <SolidColorBrush x:Key="MatGate.RdpSoft" Color="#2f7cf6" Opacity="0.12" />
+          <SolidColorBrush x:Key="MatGate.Vnc" Color="#b04be0" />
+          <SolidColorBrush x:Key="MatGate.VncSoft" Color="#b04be0" Opacity="0.12" />
+          <SolidColorBrush x:Key="MatGate.Ssh" Color="#7a5cf0" />
+          <SolidColorBrush x:Key="MatGate.SshSoft" Color="#7a5cf0" Opacity="0.12" />
+          <SolidColorBrush x:Key="MatGate.Sftp" Color="#e8890c" />
+          <SolidColorBrush x:Key="MatGate.SftpSoft" Color="#e8890c" Opacity="0.12" />
+          <SolidColorBrush x:Key="MatGate.Ftp" Color="#d9662b" />
+          <SolidColorBrush x:Key="MatGate.FtpSoft" Color="#d9662b" Opacity="0.12" />
+          <SolidColorBrush x:Key="MatGate.Smb" Color="#12a06a" />
+          <SolidColorBrush x:Key="MatGate.SmbSoft" Color="#12a06a" Opacity="0.12" />
+          <SolidColorBrush x:Key="MatGate.WebDav" Color="#0f9f9a" />
+          <SolidColorBrush x:Key="MatGate.WebDavSoft" Color="#0f9f9a" Opacity="0.12" />
+          <SolidColorBrush x:Key="MatGate.Web" Color="#0b93c9" />
+          <SolidColorBrush x:Key="MatGate.WebSoft" Color="#0b93c9" Opacity="0.12" />
+          <SolidColorBrush x:Key="MatGate.MsSql" Color="#e0483e" />
+          <SolidColorBrush x:Key="MatGate.MsSqlSoft" Color="#e0483e" Opacity="0.12" />
+          <SolidColorBrush x:Key="MatGate.MySql" Color="#0b8a9e" />
+          <SolidColorBrush x:Key="MatGate.MySqlSoft" Color="#0b8a9e" Opacity="0.12" />
+          <SolidColorBrush x:Key="MatGate.Postgres" Color="#4a74d9" />
+          <SolidColorBrush x:Key="MatGate.PostgresSoft" Color="#4a74d9" Opacity="0.12" />
+          <SolidColorBrush x:Key="MatGate.Desk" Color="#0a7d57" />
+          <SolidColorBrush x:Key="MatGate.DeskSoft" Color="#0a7d57" Opacity="0.12" />
+        </ResourceDictionary>
+        <ResourceDictionary x:Key="Dark">
+          <SolidColorBrush x:Key="MatGate.Rdp" Color="#5b9bff" />
+          <SolidColorBrush x:Key="MatGate.RdpSoft" Color="#5b9bff" Opacity="0.2" />
+          <SolidColorBrush x:Key="MatGate.Vnc" Color="#cf7bf5" />
+          <SolidColorBrush x:Key="MatGate.VncSoft" Color="#cf7bf5" Opacity="0.2" />
+          <SolidColorBrush x:Key="MatGate.Ssh" Color="#a08bff" />
+          <SolidColorBrush x:Key="MatGate.SshSoft" Color="#a08bff" Opacity="0.2" />
+          <SolidColorBrush x:Key="MatGate.Sftp" Color="#f5a53a" />
+          <SolidColorBrush x:Key="MatGate.SftpSoft" Color="#f5a53a" Opacity="0.2" />
+          <SolidColorBrush x:Key="MatGate.Ftp" Color="#f0935f" />
+          <SolidColorBrush x:Key="MatGate.FtpSoft" Color="#f0935f" Opacity="0.2" />
+          <SolidColorBrush x:Key="MatGate.Smb" Color="#3fcb92" />
+          <SolidColorBrush x:Key="MatGate.SmbSoft" Color="#3fcb92" Opacity="0.2" />
+          <SolidColorBrush x:Key="MatGate.WebDav" Color="#45c9c3" />
+          <SolidColorBrush x:Key="MatGate.WebDavSoft" Color="#45c9c3" Opacity="0.2" />
+          <SolidColorBrush x:Key="MatGate.Web" Color="#3bb8ea" />
+          <SolidColorBrush x:Key="MatGate.WebSoft" Color="#3bb8ea" Opacity="0.2" />
+          <SolidColorBrush x:Key="MatGate.MsSql" Color="#f5776e" />
+          <SolidColorBrush x:Key="MatGate.MsSqlSoft" Color="#f5776e" Opacity="0.2" />
+          <SolidColorBrush x:Key="MatGate.MySql" Color="#3fbdd0" />
+          <SolidColorBrush x:Key="MatGate.MySqlSoft" Color="#3fbdd0" Opacity="0.2" />
+          <SolidColorBrush x:Key="MatGate.Postgres" Color="#7fa1f5" />
+          <SolidColorBrush x:Key="MatGate.PostgresSoft" Color="#7fa1f5" Opacity="0.2" />
+          <SolidColorBrush x:Key="MatGate.Desk" Color="#5bc2a8" />
+          <SolidColorBrush x:Key="MatGate.DeskSoft" Color="#5bc2a8" Opacity="0.2" />
+        </ResourceDictionary>
+      </ResourceDictionary.ThemeDictionaries>
+
+      <!-- A connection on Home: a card that is a button (one click opens it), in the look of MatCardRow. -->
+      <ControlTheme x:Key="MatGate.Card" TargetType="Button">
+        <Setter Property="Foreground" Value="{DynamicResource Mat.Text}" />
+        <Setter Property="Background" Value="{DynamicResource Mat.Surface}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource Mat.Border}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="{DynamicResource Mat.RadiusLg}" />
+        <Setter Property="HorizontalAlignment" Value="Stretch" />
+        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="FocusAdorner" Value="{x:Null}" />
+        <Setter Property="Template">
+          <ControlTemplate>
+            <Border Name="Frame" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"
+                    CornerRadius="{TemplateBinding CornerRadius}" Padding="{TemplateBinding Padding}">
+              <ContentPresenter Name="PART_ContentPresenter" Content="{TemplateBinding Content}" Foreground="{TemplateBinding Foreground}"
+                                HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}" />
+            </Border>
+          </ControlTemplate>
+        </Setter>
+        <Style Selector="^:pointerover /template/ Border#Frame">
+          <Setter Property="Background" Value="{DynamicResource Mat.Surface2}" />
+        </Style>
+        <Style Selector="^:pressed /template/ Border#Frame">
+          <Setter Property="Background" Value="{DynamicResource Mat.AccentSoft}" />
+        </Style>
+        <Style Selector="^:focus-visible /template/ Border#Frame">
+          <Setter Property="BorderBrush" Value="{DynamicResource Mat.FocusRing}" />
+        </Style>
+      </ControlTheme>
+    </ResourceDictionary>
+  </Application.Resources>
 </Application>
