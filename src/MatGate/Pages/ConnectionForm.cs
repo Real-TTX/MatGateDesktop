@@ -58,7 +58,7 @@ public sealed class ConnectionForm : UserControl
     private readonly ToggleSwitch _generalCertificate = new() { OnContent = "", OffContent = "" };
     private readonly Button _browseKey = Ui.Button("folder-open", T("Durchsuchen …", "Browse …"));
     private readonly ComboBox _quality = new() { ItemsSource = Qualities, MinWidth = 320 };
-    private readonly TextBox _resolution = new() { Watermark = T("auto, native oder 1920x1080", "auto, native or 1920x1080"), Width = 260 };
+    private readonly TextBox _resolution = new() { Watermark = T("auto, native oder 1920x1080", "auto, native or 1920x1080"), Width = 320, HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Left };
     private readonly ComboBox _keyboard = new() { ItemsSource = KeyboardLayouts.Select(layout => layout.Name).ToList(), MinWidth = 260 };
     private readonly ToggleSwitch _ignoreCertificate = new() { OnContent = "", OffContent = "" };
     private bool _certificateChosen;
