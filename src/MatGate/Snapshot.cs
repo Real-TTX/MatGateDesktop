@@ -48,7 +48,7 @@ internal static class Snapshot
     private static readonly string[] ThemedPictures =
     [
         "setup-welcome", "setup-options", "setup-progress", "setup-finish", "setup-update", "setup-uninstall",
-        "main-connections",
+        "main-home", "main-connections", "main-connections-tiles",
         .. ConnectionTabs.Select(tab => $"main-connection-form-{tab}"),
         "main-folders", "main-folder-form", "main-credentials", "main-credential-form", "main-servers", "main-server-form", "main-server-connections", "main-matgate-connection-form", "main-desk-new", "main-desk-queue", "main-desk-computers", "main-desk-invites", "main-desk-connection-form",
         .. SettingsTabs.Select(tab => $"main-settings-{tab}"),
@@ -228,6 +228,13 @@ internal static class Snapshot
         window.ShowConnections();
         Settle(window, waitLonger: true);
         Save(window, folder, $"main-connections-{theme}.png", report);
+        Choose(window.ConnectionsPage.View.TilesChoice);
+        Settle(window, waitLonger: true);
+        Save(window, folder, $"main-connections-tiles-{theme}.png", report);
+        Choose(window.ConnectionsPage.View.ListChoice);
+        window.ShowHome();
+        Settle(window, waitLonger: true);
+        Save(window, folder, $"main-home-{theme}.png", report);
 
         foreach (var tab in ConnectionTabs)
         {
@@ -397,6 +404,8 @@ internal static class Snapshot
     {
         public void Dispose() => restore();
     }
+
+    private static void Choose(Avalonia.Controls.Button button) => button.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Avalonia.Controls.Button.ClickEvent));
 }
 
 /// <summary>What a snapshot wrote (file names) and what it left out, with the reason.</summary>

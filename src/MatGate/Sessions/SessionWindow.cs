@@ -135,7 +135,11 @@ public sealed class SessionWindow : Window
         if (monitors.Count == 1)
         {
             var monitor = monitors[0];
-            Spanned = [];
+            if (Spanned.Count > 0)
+            {
+                Unspan(); // from several monitors to one: a normal window first
+            }
+
             WindowState = WindowState.Normal;
             Position = new PixelPoint(monitor.Left + monitor.Width / 4, monitor.Top + monitor.Height / 4);
             WindowState = WindowState.FullScreen;
@@ -263,6 +267,7 @@ public sealed class SessionWindow : Window
         _handedOver = true;
         View.MinimizeRequested -= Minimize;
         View.IsFullScreen = false;
+        View.FullBarCentre = null; // the middle of this window's monitors is not that of the next one
         Content = null;
         // This window's layout pass runs now, before the session is laid out in the main window (else Avalonia throws: wrong LayoutManager).
         UpdateLayout();

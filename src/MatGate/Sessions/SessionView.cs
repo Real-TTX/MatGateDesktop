@@ -77,6 +77,7 @@ public sealed partial class SessionView : UserControl, IScreenHost, ISshHost
         _command = (CommandKeysForTests ?? OperatingSystem.IsMacOS()) && connection.Protocol == ConnectionProtocol.Rdp ? new CommandKeys() : null;
         this.Use(BackgroundProperty, "Mat.Surface");
         BuildDisplay();
+        BuildMonitors();
 
         _state.Text = Protocols.Address(connection);
         _state.Themed("MatText.Muted");
@@ -106,7 +107,7 @@ public sealed partial class SessionView : UserControl, IScreenHost, ISshHost
         {
             Margin = new Thickness(12, 0, 0, 0),
             VerticalAlignment = VerticalAlignment.Center,
-            Child = new ActionBar { Children = { _requestControl, _modePill, _display, _sound, _secureAttention, _fullScreen, _dock, _disconnect } },
+            Child = new ActionBar { Children = { _requestControl, _modePill, _switchBox, _monitors, _display, _sound, _secureAttention, _fullScreen, _dock, _disconnect } },
         };
         var pill = new Border { Margin = new Thickness(0, 0, 12, 0), Child = _pill, VerticalAlignment = VerticalAlignment.Center };
         bar.Children.Add(Ui.Docked(buttons, Dock.Right));
@@ -320,16 +321,35 @@ public sealed partial class SessionView : UserControl, IScreenHost, ISshHost
             return true;
         }
 
-        return await AskDisconnectAsync(Ui.WindowOf(this), [_connection.Name]);
+        return await AskDisconnectAsync(Ui.WindowOf(this), [_connection]);
     }
 
     /// <summary>
     /// The question of "Trennen" for one session or several (closing the main window with "Anwendung ins Tray minimieren" off ends them all:
     /// SessionHub.ConfirmExitAsync); true: disconnect.
     /// </summary>
-    internal static Task<bool> AskDisconnectAsync(Window? owner, IReadOnlyList<string> names) => names.Count == 1
-        ? ConfirmDialog.AskAsync(owner, T("Sitzung trennen?", "Disconnect session?"), F("Die Verbindung zu „{0}“ wird getrennt. Auf dem Server laufen die Programme weiter.", "The connection to “{0}” will be disconnected. The programs keep running on the server.", names[0]), T("Trennen", "Disconnect"))
-        : ConfirmDialog.AskAsync(owner, T("Sitzungen trennen?", "Disconnect sessions?"), F("Die Verbindungen zu {0} werden getrennt. Auf den Servern laufen die Programme weiter.", "The connections to {0} will be disconnected. The programs keep running on the servers.", string.Join(", ", names.Select(name => F("„{0}“", "“{0}”", name)))), T("Trennen", "Disconnect"));
+    internal static Task<bool> AskDisconnectAsync(Window? owner, IReadOnlyList<RemoteConnection> connections) => ConfirmDialog.AskAsync(owner,
+        connections.Count == 1 ? T("Sitzung trennen?", "Disconnect session?") : T("Sitzungen trennen?", "Disconnect sessions?"),
+        DisconnectText(connections), T("Trennen", "Disconnect"));
+
+    /// <summary>
+    /// The text of that question. What happens on the other side depends on the protocol: the programs of a desktop go on, a command of a
+    /// terminal and a transfer end. Different kinds together: only the names.
+    /// </summary>
+    internal static string DisconnectText(IReadOnlyList<RemoteConnection> connections)
+    {
+        var text = connections.Count == 1
+            ? F("Die Verbindung zu „{0}“ wird getrennt.", "The connection to “{0}” will be disconnected.", connections[0].Name)
+            : F("Die Verbindungen zu {0} werden getrennt.", "The connections to {0} will be disconnected.", string.Join(", ", connections.Select(connection => F("„{0}“", "“{0}”", connection.Name))));
+        var effects = connections.Select(connection => connection.Protocol switch
+        {
+            ConnectionProtocol.Rdp or ConnectionProtocol.Vnc => T("Die Programme dort laufen weiter.", "The programs there keep running."),
+            ConnectionProtocol.Ssh => T("Laufende Befehle werden beendet.", "Running commands are ended."),
+            _ when connection.Protocol.KindOf() == ConnectionKind.Files => T("Laufende Übertragungen brechen ab.", "Running transfers are cancelled."),
+            _ => "",
+        }).Distinct().ToList();
+        return effects is [{ Length: > 0 } effect] ? text + " " + effect : text;
+    }
 
     /// <summary>Ends the session for good (its tab or window closes).</summary>
     public void Shutdown() => Stop(null);
@@ -677,9 +697,14 @@ public sealed partial class SessionView : UserControl, IScreenHost, ISshHost
     /// <summary>Why the last picture could not be drawn (tests, the log).</summary>
     public string? LastDrawError { get; private set; }
 
-    /// <summary>Copies the engine's picture (BGRX, top-down) into the bitmap; a new size makes a new bitmap.</summary>
-    private void CopyFrame(ReadOnlySpan<byte> bgrx, int stride, int width, int height)
+    /// <summary>
+    /// Copies the engine's picture (BGRX, top-down) into the bitmap - the whole of it, or the one monitor shown here
+    /// (SessionView.Monitors); a new size makes a new bitmap.
+    /// </summary>
+    private void CopyFrame(ReadOnlySpan<byte> bgrx, int stride, int desktopWidth, int desktopHeight)
     {
+        _region = RegionOf(desktopWidth, desktopHeight);
+        var (width, height) = (_region.Width, _region.Height);
         if (_bitmap is null || _bitmap.PixelSize.Width != width || _bitmap.PixelSize.Height != height)
         {
             _bitmap = new WriteableBitmap(new PixelSize(width, height), new Vector(96, 96), Avalonia.Platform.PixelFormat.Bgra8888, AlphaFormat.Opaque);
@@ -691,7 +716,7 @@ public sealed partial class SessionView : UserControl, IScreenHost, ISshHost
             var rowBytes = width * 4;
             for (var row = 0; row < height; row++)
             {
-                var source = bgrx.Slice(row * stride, rowBytes);
+                var source = bgrx.Slice((_region.Y + row) * stride + _region.X * 4, rowBytes);
                 unsafe
                 {
                     fixed (byte* from = source)
@@ -872,7 +897,7 @@ public sealed partial class SessionView : UserControl, IScreenHost, ISshHost
         var offsetY = (_surface.Bounds.Height - height * scale) / 2;
         var x = Math.Clamp((int)((point.X - offsetX) / scale), 0, width - 1);
         var y = Math.Clamp((int)((point.Y - offsetY) / scale), 0, height - 1);
-        Send(new JsonObject { ["t"] = "m", ["x"] = x, ["y"] = y });
+        Send(new JsonObject { ["t"] = "m", ["x"] = _region.X + x, ["y"] = _region.Y + y });
     }
 
     private void Button(PointerUpdateKind kind, bool down)
@@ -911,6 +936,12 @@ public sealed partial class SessionView : UserControl, IScreenHost, ISshHost
         if (!IsScreen)
         {
             return; // a terminal or panel reads its keys itself
+        }
+
+        if (down && SwitchKey(e))
+        {
+            e.Handled = true;
+            return;
         }
 
         if (KeyMap.ScancodeOf(e.PhysicalKey).Scancode == 0 && KeyMap.KeysymOf(e.PhysicalKey, e.KeySymbol) == 0)

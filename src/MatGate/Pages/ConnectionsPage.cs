@@ -15,8 +15,8 @@ using MatGate.Sessions;
 namespace MatGate.Pages;
 
 /// <summary>
-/// "Verbindungen" (the start page): every connection as a card row - protocol tile, name, protocol badge, address, user, folder, a star
-/// for favourites and "Verbinden". Toolbar: search, protocol, folder, favourites, sort + direction. Below: Verbinden, Neue Verbindung,
+/// "Verbindungen": every connection as a compact line or a tile ("Liste | Kacheln") - protocol tile, name, address, user, kind, folder,
+/// last use, a star for favourites and "Verbinden". Toolbar: search, protocol, folder, favourites, sort + direction. Below: Verbinden, Neue Verbindung,
 /// Bearbeiten, Duplizieren, Importieren, Exportieren … Löschen; the pager at the right.
 /// </summary>
 public sealed class ConnectionsPage : UserControl
@@ -37,6 +37,7 @@ public sealed class ConnectionsPage : UserControl
     private readonly Button _import = Ui.Button("download", T("Importieren", "Import"));
     private readonly Button _export = Ui.Button("upload", T("Exportieren", "Export"));
     private readonly Button _delete = Ui.Button("trash", T("Löschen", "Delete"), "MatButton.Danger");
+    private readonly ViewSwitch _view = new(SettingsService.Get().ConnectionsAsTiles);
     private IReadOnlyList<RemoteFolder> _folders = [];
     private int _page;
 
@@ -44,14 +45,20 @@ public sealed class ConnectionsPage : UserControl
     {
         _layout = new ListLayout<RemoteConnection>(
             T("Verbindungen", "Connections"),
-            T("Deine Verbindungen: Remote Desktop, VNC, SSH, Dateien (SFTP, FTP, SMB, WebDAV), Websites und Datenbanken öffnen als Tab in MatGate. Ein Doppelklick verbindet.",
-                "Your connections: Remote Desktop, VNC, SSH, files (SFTP, FTP, SMB, WebDAV), websites and databases open as a tab in MatGate. A double click connects."),
+            T("Ein Doppelklick verbindet.", "A double click connects."),
             T("Name, Adresse, Benutzer, Notiz oder Schlagwort suchen", "Search name, address, user, note or tag"),
             T("Verbindungen", "Connections"),
-            Row);
-        _protocol = _layout.Toolbar.AddChoice(T("Protokoll", "Protocol"), [T("Alle Protokolle", "All protocols"), .. Protocols.Names], 190);
-        _folder = _layout.Toolbar.AddChoice(T("Ordner", "Folder"), [T("Alle Ordner", "All folders")], 190);
-        _sort = _layout.Toolbar.AddChoice(T("Sortierung", "Sort"), [T("Nach Name", "By name"), T("Zuletzt verwendet", "Recent"), T("Nach Adresse", "By address"), T("Nach Protokoll", "By protocol")], 180);
+            Item);
+        _layout.HeadEnd = _view;
+        _layout.ShowAs(_view.AsTiles, Item);
+        _view.Changed += (_, _) =>
+        {
+            SettingsService.Remember(settings => settings with { ConnectionsAsTiles = _view.AsTiles });
+            _layout.ShowAs(_view.AsTiles, Item);
+        };
+        _protocol = _layout.Toolbar.AddChoice(T("Protokoll", "Protocol"), [T("Alle Protokolle", "All protocols"), .. Protocols.Names], 150);
+        _folder = _layout.Toolbar.AddChoice(T("Ordner", "Folder"), [T("Alle Ordner", "All folders")], 130);
+        _sort = _layout.Toolbar.AddChoice(T("Sortierung", "Sort"), [T("Nach Name", "By name"), T("Zuletzt verwendet", "Recent"), T("Nach Adresse", "By address"), T("Nach Protokoll", "By protocol")], 150);
         _descending.Content = new MatIcon { Icon = "sort", Size = 16 };
         AutomationProperties.SetName(_descending, T("Absteigend sortieren", "Sort descending"));
         ToolTip.SetTip(_descending, T("Reihenfolge umkehren", "Reverse order"));
@@ -94,12 +101,25 @@ public sealed class ConnectionsPage : UserControl
         };
 
         Content = _layout;
-        Ui.WhileShown(this, () => LibraryService.Changed += OnChanged, () => LibraryService.Changed -= OnChanged, Refresh);
+        Ui.WhileShown(this,
+            () =>
+            {
+                LibraryService.Changed += OnChanged;
+                SessionHub.Changed += OnChanged; // "offen"
+            },
+            () =>
+            {
+                LibraryService.Changed -= OnChanged;
+                SessionHub.Changed -= OnChanged;
+            },
+            Refresh);
     }
 
     public ListBox List => _layout.List;
 
     public TextBox SearchBox => _layout.Toolbar.SearchBox;
+
+    public ViewSwitch View => _view;
 
     public ComboBox ProtocolChoice => _protocol;
 
@@ -309,77 +329,27 @@ public sealed class ConnectionsPage : UserControl
         }
     }
 
-    private Control Row(RemoteConnection connection)
+    private Control Item(RemoteConnection connection)
     {
-        var (protocolName, icon) = Protocols.Of(connection.Protocol);
-        var title = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
-        title.Children.Add(new TextBlock { Text = connection.Name, FontWeight = FontWeight.SemiBold, FontSize = MatTokens.Type.FsLg, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center });
-        title.Children.Add(new Border { Child = new TextBlock { Text = protocolName } }.Themed("MatBadge.Soft"));
-        if (connection.Via == ConnectVia.Matgate)
-        {
-            title.Children.Add(new Border { Child = new TextBlock { Text = T("über MatGate-Server", "via MatGate server") } }.Themed("MatBadge.Soft"));
-        }
-
-        var details = new List<string> { Protocols.Address(connection) };
-        var login = SessionTargets.LoginOf(connection);
-        if (login.UserName.Length > 0)
-        {
-            details.Add(login.Domain.Length > 0 ? $"{login.Domain}\\{login.UserName}" : login.UserName);
-        }
-
-        if (LibraryService.FolderPath(connection.FolderId) is { Length: > 0 } folder)
-        {
-            details.Add(folder);
-        }
-
-        if (connection.LastUsed is { } used)
-        {
-            details.Add(F("zuletzt {0}", "last used {0}", Formats.When(used)));
-        }
-
-        var text = new StackPanel
-        {
-            Margin = new Thickness(16, 0),
-            VerticalAlignment = VerticalAlignment.Center,
-            Spacing = 3,
-            Children =
-            {
-                title,
-                new TextBlock { Text = string.Join(" · ", details), TextTrimming = TextTrimming.CharacterEllipsis }.Themed("MatText.Muted"),
-            },
-        };
-
-        var star = new Button { Padding = new Thickness(6), Content = new MatIcon { Icon = "star", Size = 18, IsFilled = connection.IsFavorite } }.Themed("MatButton.Ghost");
-        AutomationProperties.SetName(star, connection.IsFavorite ? T("Aus den Favoriten nehmen", "Remove from favorites") : T("Zu den Favoriten", "Add to favorites"));
-        ToolTip.SetTip(star, connection.IsFavorite ? T("Favorit – zum Entfernen klicken", "Favorite – click to remove") : T("Als Favorit markieren", "Mark as favorite"));
-        star.IsEnabled = !AccessPolicy.IsConfigurationLocked;
-        star.Click += (_, e) =>
-        {
-            e.Handled = true;
-            try
-            {
-                LibraryService.SetFavorite(connection.Id, !connection.IsFavorite);
-            }
-            catch (BusinessException exception)
-            {
-                _layout.Message.Show(exception.Message, InfoSeverity.Error);
-            }
-        };
-
-        var connect = Ui.Button("play", T("Verbinden", "Connect"));
+        var tiles = _view.AsTiles;
+        var connect = tiles
+            ? new Button { Padding = new Thickness(6), Content = new MatIcon { Icon = "play", Size = 16 } }.Themed("MatButton.Ghost")
+            : Ui.Button("play", T("Verbinden", "Connect"));
         AutomationProperties.SetName(connect, F("{0} verbinden", "Connect {0}", connection.Name));
+        if (tiles)
+        {
+            ToolTip.SetTip(connect, T("Verbinden", "Connect"));
+        }
+
+        connect.VerticalAlignment = VerticalAlignment.Center;
+        connect.Margin = new Thickness(tiles ? 0 : 8, 0, 0, 0);
         connect.Click += async (_, e) =>
         {
             e.Handled = true;
             await ConnectAsync(connection);
         };
-
-        var row = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto,Auto"), MinHeight = 52 };
-        row.Children.Add(Ui.IconTile(icon, 44, 22));
-        row.Children.Add(Ui.Cell(text, 0, 1));
-        row.Children.Add(Ui.Cell(star, 0, 2));
-        row.Children.Add(Ui.Cell(new Border { Margin = new Thickness(8, 0, 0, 0), Child = connect }, 0, 3));
-        ToolTip.SetTip(row, connection.Notes.Length > 0 ? connection.Notes : null);
-        return row;
+        return tiles ? ConnectionCards.Tile(connection, ShowError, connect) : ConnectionCards.Row(connection, ShowError, connect);
     }
+
+    private void ShowError(string text) => _layout.Message.Show(text, InfoSeverity.Error);
 }

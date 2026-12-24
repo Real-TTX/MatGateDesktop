@@ -87,7 +87,7 @@ internal static class MatGateSetup
                 // SETUP-03: for the user, without administrator rights, and where to. The folder on a line of its own: wrapped
                 // inside a sentence the path breaks after "C:".
                 MatSetupStep.Welcome(
-                    T("MatGate verwaltet deine Remote-Verbindungen an einem Ort – Remote Desktop, VNC und SSH, mit Ordnern und gespeicherten Zugangsdaten. Auf Wunsch gleich auf allen Geräten über die MatCloud, optional über einen MatGate-Server.", "MatGate manages your remote connections in one place – Remote Desktop, VNC and SSH, with folders and saved credentials. If you like, on all your devices through MatCloud, optionally through a MatGate server."),
+                    T("Alle deine Verbindungen an einem Ort: Remote Desktop, VNC, SSH, Dateien, Websites und Datenbanken.", "All your connections in one place: Remote Desktop, VNC, SSH, files, websites and databases."),
                     Note(F("Wird für dein Benutzerkonto installiert – ohne Administratorrechte – nach\n{0}", "Installed for your user account – without administrator rights – to\n{0}", programFolder))),
                 MatSetupStep.WithOptions(null, [.. Options()]),
             ],
@@ -156,13 +156,13 @@ internal static class MatGateSetup
     /// <summary>The key of the switch "matgate-cli on the PATH" in the Options step.</summary>
     internal const string CliOptionKey = "cli";
 
-    /// <summary>The word mark of the title bar ("Thix" and "Gate" in the accent text) for the header of the setup.</summary>
+    /// <summary>The word mark of the title bar ("Mat" and "Gate" in the accent text) for the header of the setup.</summary>
     private static TextBlock WordMark()
     {
         var mark = new TextBlock { FontSize = MatTokens.Type.Fs2xl, FontWeight = Avalonia.Media.FontWeight.SemiBold };
         var accent = new Run("Gate");
         accent.Bind(TextElement.ForegroundProperty, mark.GetResourceObservable("Mat.AccentText"));
-        mark.Inlines = [new Run("Thix"), accent];
+        mark.Inlines = [new Run("Mat"), accent];
         return mark;
     }
 

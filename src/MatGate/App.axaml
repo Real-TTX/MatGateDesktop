@@ -8,4 +8,38 @@
     (Fluent in the colours of the tokens, a brush per token in light and dark, the control themes of the flat look, the
     icons of the sprite, the lists and choices; every window takes the app's icon from it).
   -->
+  <Application.Resources>
+    <ResourceDictionary>
+      <!-- A connection on Home: a card that is a button (one click opens it), in the look of MatCardRow. -->
+      <ControlTheme x:Key="MatGate.Card" TargetType="Button">
+        <Setter Property="Foreground" Value="{DynamicResource Mat.Text}" />
+        <Setter Property="Background" Value="{DynamicResource Mat.Surface}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource Mat.Border}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="{DynamicResource Mat.RadiusLg}" />
+        <Setter Property="HorizontalAlignment" Value="Stretch" />
+        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="FocusAdorner" Value="{x:Null}" />
+        <Setter Property="Template">
+          <ControlTemplate>
+            <Border Name="Frame" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"
+                    CornerRadius="{TemplateBinding CornerRadius}" Padding="{TemplateBinding Padding}">
+              <ContentPresenter Name="PART_ContentPresenter" Content="{TemplateBinding Content}" Foreground="{TemplateBinding Foreground}"
+                                HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}" />
+            </Border>
+          </ControlTemplate>
+        </Setter>
+        <Style Selector="^:pointerover /template/ Border#Frame">
+          <Setter Property="Background" Value="{DynamicResource Mat.Surface2}" />
+        </Style>
+        <Style Selector="^:pressed /template/ Border#Frame">
+          <Setter Property="Background" Value="{DynamicResource Mat.AccentSoft}" />
+        </Style>
+        <Style Selector="^:focus-visible /template/ Border#Frame">
+          <Setter Property="BorderBrush" Value="{DynamicResource Mat.FocusRing}" />
+        </Style>
+      </ControlTheme>
+    </ResourceDictionary>
+  </Application.Resources>
 </Application>

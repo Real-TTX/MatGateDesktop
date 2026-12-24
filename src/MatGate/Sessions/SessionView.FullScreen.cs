@@ -63,6 +63,8 @@ public sealed partial class SessionView
             _isFullScreen = value;
             _barHost.IsVisible = !value;
             ApplyOverlaySettings();
+            UpdateMonitors();
+            RequestDraw(); // full screen shows every monitor of the desktop, a tab the one chosen there
             _hideBar.Stop();
             _revealBar.Stop();
             // Pinned it shows at once; otherwise it waits at the edge until the pointer asks for it.
@@ -151,7 +153,7 @@ public sealed partial class SessionView
         {
             Orientation = Orientation.Horizontal,
             Spacing = 8,
-            Children = { _barMenu, dot, title, route, separator, minimize, leave, disconnect },
+            Children = { _barMenu, dot, title, route, separator, _fullMonitors, minimize, leave, disconnect },
         };
         _fullBar.MinWidth = 420;
         _fullBar.Height = 40;
@@ -297,7 +299,7 @@ public sealed partial class SessionView
     }
 
     /// <summary>A menu or panel of the bar is open: the bar stays.</summary>
-    private bool IsBarBusy => (_barMenu.Flyout?.IsOpen ?? false) || (_display.Flyout?.IsOpen ?? false) || (_status.Flyout?.IsOpen ?? false);
+    private bool IsBarBusy => (_barMenu.Flyout?.IsOpen ?? false) || (_display.Flyout?.IsOpen ?? false) || (_monitors.Flyout?.IsOpen ?? false) || (_status.Flyout?.IsOpen ?? false);
 
     /// <summary>A remote desktop (also before the view knows its parts: the constructor builds the bar first).</summary>
     private bool IsScreenKind => _connection.Protocol.IsScreen();

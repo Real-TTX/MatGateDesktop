@@ -48,6 +48,16 @@ public static class SessionDisplay
             .Distinct()
             .Order()];
 
+    /// <summary>The setting for these chosen numbers of <paramref name="count"/> monitors: "one" for none, "all" for every one, else "1,3".</summary>
+    public static string SettingOf(IReadOnlyCollection<int> chosen, int count) =>
+        chosen.Count == 0 ? "one" : chosen.Count == count && count > 1 ? "all" : string.Join(",", chosen.Order());
+
+    /// <summary>
+    /// These monitors lie next to each other, without one between them that is not chosen: what a server takes as one desktop (MS-RDPEDISP).
+    /// </summary>
+    public static bool AreTogether(IReadOnlyList<ScreenMonitor> monitors) => Matgate.Display.Rdp.Channels.DisplayControlChannel.AreConnected(
+        [.. monitors.Select(monitor => new Matgate.Display.Rdp.Channels.DisplayControlChannel.Monitor(monitor.Left, monitor.Top, monitor.Width, monitor.Height, monitor.Primary))]);
+
     /// <summary>The folders of a connection, one a line (none for "*" or an empty setting).</summary>
     public static IReadOnlyList<string> Folders(string drives) =>
         drives.Trim() == "*" ? [] : [.. drives.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Distinct(StringComparer.OrdinalIgnoreCase)];

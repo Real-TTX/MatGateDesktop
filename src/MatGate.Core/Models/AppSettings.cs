@@ -35,6 +35,12 @@ public sealed record AppSettings
     /// </summary>
     public bool MinimizeToTray { get; init; }
 
+    /// <summary>"Liste | Kacheln" of Home.</summary>
+    public bool HomeAsTiles { get; init; } = true;
+
+    /// <summary>"Liste | Kacheln" of "Verbindungen".</summary>
+    public bool ConnectionsAsTiles { get; init; }
+
     // ---- Sessions ----
 
     public OpenSessionIn OpenSessionIn { get; init; } = OpenSessionIn.Tab;

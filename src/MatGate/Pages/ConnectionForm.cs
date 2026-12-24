@@ -61,6 +61,8 @@ public sealed class ConnectionForm : UserControl
     private readonly TextBox _resolution = new() { Watermark = T("auto, native oder 1920x1080", "auto, native or 1920x1080"), Width = 260 };
     private readonly ComboBox _keyboard = new() { ItemsSource = KeyboardLayouts.Select(layout => layout.Name).ToList(), MinWidth = 260 };
     private readonly ToggleSwitch _ignoreCertificate = new() { OnContent = "", OffContent = "" };
+    private bool _certificateChosen;
+    private bool _settingCertificate;
     private readonly ComboBox _via = new() { MinWidth = 320 };
     private readonly ComboBox _matgateConnection = new() { MinWidth = 320 };
     private readonly ToggleSwitch _sessionOnMatgate = new() { OnContent = "", OffContent = "" };
@@ -133,7 +135,11 @@ public sealed class ConnectionForm : UserControl
         _generalCertificateRow = FormFields.SwitchRow(T("Zertifikat nicht prüfen", "Do not check the certificate"), T("Für Server mit selbst ausgestelltem Zertifikat (SQL Server: TrustServerCertificate).", "For servers with a self-signed certificate (SQL Server: TrustServerCertificate)."), _generalCertificate, isLast: true);
         _generalCertificateRow.Margin = new Avalonia.Thickness(0, 0, 0, 14);
         _generalCertificate.IsCheckedChanged += (_, _) => _ignoreCertificate.IsChecked = _generalCertificate.IsChecked;
-        _ignoreCertificate.IsCheckedChanged += (_, _) => _generalCertificate.IsChecked = _ignoreCertificate.IsChecked;
+        _ignoreCertificate.IsCheckedChanged += (_, _) =>
+        {
+            _generalCertificate.IsChecked = _ignoreCertificate.IsChecked;
+            _certificateChosen |= !_settingCertificate;
+        };
         _certificateRow = FormFields.SwitchRow(T("Zertifikat nicht prüfen", "Do not check the certificate"), T("Die meisten Server haben ein selbst ausgestelltes Zertifikat.", "Most servers have a self-signed certificate."), _ignoreCertificate, isLast: true);
         AutomationProperties.SetName(_monitorMode, T("Monitore", "Monitors"));
         AutomationProperties.SetName(_driveMode, T("Laufwerke", "Drives"));
@@ -322,6 +328,7 @@ public sealed class ConnectionForm : UserControl
         _driveFolders.Text = connection.Drives.Trim() == "*" ? "" : connection.Drives;
         _ignoreCertificate.IsChecked = connection.IgnoreCertificate;
         _generalCertificate.IsChecked = connection.IgnoreCertificate;
+        _certificateChosen = false;
         _via.SelectedIndex = connection.Via == ConnectVia.Matgate && connection.MatgateAccountId is { } account
             ? Math.Max(0, _accounts.ToList().FindIndex(item => item.Id == account) + 1)
             : 0;
@@ -411,6 +418,14 @@ public sealed class ConnectionForm : UserControl
     {
         var protocol = (ConnectionProtocol)Math.Max(0, _protocol.SelectedIndex);
         var usesCredential = _credential.SelectedIndex > 0;
+        // A new connection: a remote desktop answers with a certificate of its own, everything else is checked - until the person sets the switch.
+        if (_existing is null && !_certificateChosen)
+        {
+            _settingCertificate = true;
+            _ignoreCertificate.IsChecked = protocol == ConnectionProtocol.Rdp;
+            _settingCertificate = false;
+        }
+
         _port.Watermark = F("Standard: {0}", "Default: {0}", RemoteConnection.DefaultPort(protocol));
         var kind = protocol.KindOf();
         _userField.IsVisible = !usesCredential;

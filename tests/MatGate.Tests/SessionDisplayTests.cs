@@ -38,6 +38,19 @@ public sealed class SessionDisplayTests : IDisposable
     }
 
     [Fact]
+    public void A_choice_of_monitors_becomes_a_setting_and_lies_together()
+    {
+        Assert.Equal("one", SessionDisplay.SettingOf([], 3));
+        Assert.Equal("1,3", SessionDisplay.SettingOf([3, 1], 3));
+        Assert.Equal("all", SessionDisplay.SettingOf([1, 2, 3], 3));
+
+        Assert.True(SessionDisplay.AreTogether([]));
+        Assert.True(SessionDisplay.AreTogether([Main]));
+        Assert.True(SessionDisplay.AreTogether([Left, Main, Right]));
+        Assert.False(SessionDisplay.AreTogether([Left, Right])); // the one between them is missing
+    }
+
+    [Fact]
     public void Folders_of_this_computer_become_drives_the_others_are_left_out()
     {
         var documents = Directory.CreateDirectory(Path.Combine(_data.Folder, "Dokumente")).FullName;

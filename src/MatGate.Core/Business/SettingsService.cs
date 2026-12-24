@@ -35,7 +35,7 @@ public static class SettingsService
     /// <summary>The modes of the main window that are remembered (MatDesktop's MatWindowMode): never minimised.</summary>
     private static readonly HashSet<string> WindowModes = new(StringComparer.Ordinal) { "Normal", "Maximized", "FullScreen" };
 
-    /// <summary>Things the app remembers by itself (window place, size and mode, folded menu, first start): no configuration lock.</summary>
+    /// <summary>Things the app remembers by itself (window place, size and mode, folded menu, first start, list or tiles): no configuration lock.</summary>
     public static AppSettings Remember(Func<AppSettings, AppSettings> change)
     {
         var current = SettingsStore.Read();
@@ -51,6 +51,8 @@ public static class SettingsService
             TreeWidth = Math.Clamp(next.TreeWidth, TreeMinWidth, TreeMaxWidth),
             ExpandedFolders = [.. next.ExpandedFolders.Distinct().Take(2000)],
             FirstStartDone = next.FirstStartDone,
+            HomeAsTiles = next.HomeAsTiles,
+            ConnectionsAsTiles = next.ConnectionsAsTiles,
         });
     }
 
