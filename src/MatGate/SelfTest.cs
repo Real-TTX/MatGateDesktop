@@ -154,6 +154,9 @@ internal static class SelfTest
             var window = new MainWindow();
             window.ShowFromTray();
             await Settle();
+            Ensure(window.HomePage.Sections.Count > 0, "Home shows no connection");
+            window.ShowConnections();
+            await Settle();
             Ensure(window.ConnectionsPage.List.ItemCount >= 6, $"the connection page shows {window.ConnectionsPage.List.ItemCount} rows");
             window.ShowConnectionForm(null);
             await Settle();
