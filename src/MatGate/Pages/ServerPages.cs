@@ -30,7 +30,7 @@ public sealed class ServersPage : UserControl
     public ServersPage()
     {
         _layout = new ListLayout<ServerSource>(T("Server", "Servers"),
-            T("Ein MatGate-Server ist ein Gateway für Remote-Verbindungen und vermittelt Fernwartung, ein MatDesk nur Fernwartung. Angemeldet zeigt das Menü jeden Server mit seinen Verbindungen, seiner Warteschlange, deinen Computern und Einladungen. Beim Hinzufügen erkennt die App selbst, was ein Server ist.", "A MatGate server is a gateway for remote connections and brokers remote support, a MatDesk only remote support. Once signed in, the menu shows each server with its connections, its waiting queue, your computers and invitations. When you add a server, the app finds out by itself what it is."),
+            T("MatGate-Server vermitteln Verbindungen und Fernwartung, MatDesk nur Fernwartung.", "MatGate servers offer connections and remote support, MatDesk remote support only."),
             T("Name oder Adresse suchen", "Search name or address"), T("Server", "Servers"), Row);
         _layout.Toolbar.Changed += (_, _) => Refresh();
         _layout.Actions.Children.AddRange([_new, _edit, _signIn, _check, _open, _delete]);
@@ -119,7 +119,7 @@ public sealed class ServersPage : UserControl
                 || source.Name.Contains(search, StringComparison.CurrentCultureIgnoreCase)
                 || source.ServerUrl.Contains(search, StringComparison.OrdinalIgnoreCase)).ToList();
         var empty = all.Count == 0
-            ? new EmptyState("server", T("Kein Server eingerichtet", "No server set up"), T("Diese App braucht keinen Server. Hast du einen MatGate-Server oder ein MatDesk, trägst du ihn hier ein – die App erkennt selbst, was er kann.", "This app doesn’t need a server. If you have a MatGate server or a MatDesk, add it here – the app finds out by itself what it can do."), locked || AccessPolicy.IsMatgateDisabled ? null : NewButton())
+            ? new EmptyState("server", T("Kein Server eingerichtet", "No server set up"), T("Diese App braucht keinen Server. Hast du einen, trägst du ihn hier ein.", "This app needs no server. If you have one, add it here."), locked || AccessPolicy.IsMatgateDisabled ? null : NewButton())
             : new EmptyState("search", T("Nichts gefunden", "Nothing found"), T("Kein Server passt zur Suche.", "No server matches the search."));
         _layout.Show(list, source => source.Id, all.Count == 1 ? T("1 Server", "1 server") : F("{0} Server", "{0} servers", all.Count), empty);
         ApplyButtons();
@@ -257,9 +257,9 @@ public sealed class ServerForm : UserControl
         EditLayout.ColumnOf(general).Children.AddRange(
         [
             _layout.Fields.Add(nameof(ServerSource.Name), "Name", _name, T("Leer: der Name, den der Server selbst nennt.", "Empty: the name the server gives itself."), general),
-            _layout.Fields.Add(nameof(ServerSource.ServerUrl), T("Adresse", "Address"), _url, T("Die Adresse, unter der du den Server im Browser öffnest. Beim Speichern fragt die App, ob dort ein MatGate-Server (Verbindungen und Fernwartung) oder ein MatDesk (Fernwartung) antwortet.", "The address at which you open the server in the browser. When saving, the app asks whether a MatGate server (connections and remote support) or a MatDesk (remote support) answers there."), general),
+            _layout.Fields.Add(nameof(ServerSource.ServerUrl), T("Adresse", "Address"), _url, T("Die Adresse, unter der du den Server im Browser öffnest.", "The address you open the server with in the browser."), general),
             _kindRow,
-            FormFields.Row(T("Anmeldung", "Sign-in"), T("Anmelden öffnet den Server im Browser: dort meldest du dich wie gewohnt an und lässt diese App auf diesem Computer zu. Bei einem MatGate-Server zweimal – für die Verbindungen und für die Fernwartung (der Server nennt sie „MatDesk“). Abmelden geht auch auf dem Server unter Einstellungen › Sicherheit › Geräte.", "Sign in opens the server in the browser: sign in there as usual and allow this app on this computer. For a MatGate server twice – for the connections and for remote support (the server calls it “MatDesk”). You can also sign out on the server under Settings › Security › Devices."), _signInState, isLast: true),
+            FormFields.Row(T("Anmeldung", "Sign-in"), T("Du meldest dich im Browser an und lässt diese App zu. Bei einem MatGate-Server zweimal: für Verbindungen und für Fernwartung.", "You sign in in the browser and allow this app. At a MatGate server twice: for connections and for remote support."), _signInState, isLast: true),
         ]);
 
         _connections
@@ -534,7 +534,7 @@ public sealed class ServerForm : UserControl
         _connections.EmptyText = library is null ? T("Noch nicht gelesen – „Aktualisieren“ holt die Verbindungen.", "Not read yet – “Refresh” fetches the connections.") : T("Der MatGate-Server gibt dir keine Remote-Desktops oder Terminals.", "The MatGate server gives you no remote desktops or terminals.");
         _libraryState.Text = library is null
             ? ""
-            : F("Die Remote-Desktops und Terminals, mit denen du auf dem MatGate-Server arbeiten darfst – ohne Passwörter. Hat der Server das Passwort gespeichert oder darfst du nur ansehen, läuft die Sitzung auf dem Server. Zuletzt gelesen {0}.", "The remote desktops and terminals you may work with on the MatGate server – without passwords. If the server has stored the password or you may only view, the session runs on the server. Last read {0}.", Formats.When(Account?.LibraryFetched));
+            : F("Was du auf dem MatGate-Server öffnen darfst. Zuletzt gelesen {0}.", "What you may open on the MatGate server. Last read {0}.", Formats.When(Account?.LibraryFetched));
         ApplyLibraryButtons();
     }
 

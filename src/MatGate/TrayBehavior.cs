@@ -23,8 +23,8 @@ internal static class TrayBehavior
 
     /// <summary>What the option does on this system.</summary>
     public static string Description => OperatingSystem.IsMacOS()
-        ? T("Beim Schließen läuft MatGate in der Menüleiste weiter, ohne Symbol im Dock – aus: Schließen beendet MatGate", "When closed, MatGate keeps running in the menu bar, without an icon in the Dock – off: closing quits MatGate")
-        : T("Beim Schließen läuft MatGate im Infobereich der Taskleiste weiter – aus: kein Symbol dort, Schließen beendet MatGate", "When closed, MatGate keeps running in the notification area of the taskbar – off: no icon there, closing quits MatGate");
+        ? T("Beim Schließen läuft MatGate in der Menüleiste weiter.", "When closed, MatGate keeps running in the menu bar.")
+        : T("Beim Schließen läuft MatGate im Infobereich weiter.", "When closed, MatGate keeps running in the notification area.");
 
     /// <summary>Shows or hides the tray icon as the setting says (at start and after every change in Einstellungen).</summary>
     public static void ApplyTrayIcon()

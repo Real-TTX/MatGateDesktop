@@ -27,7 +27,7 @@ public sealed class FoldersPage : UserControl
     public FoldersPage()
     {
         _layout = new ListLayout<RemoteFolder>(T("Ordner", "Folders"),
-            T("Ordner ordnen die Bibliothek – zum Beispiel nach Kunde, Standort oder Umgebung. Ordner lassen sich ineinander legen.", "Folders organize the library – for example by customer, location or environment. Folders can be nested."),
+            T("Ordner ordnen die Bibliothek, zum Beispiel nach Kunde oder Standort.", "Folders sort the library, for example by customer or site."),
             T("Ordner suchen", "Search folders"), T("Ordner", "Folders"), Row);
         _sort = _layout.Toolbar.AddChoice(T("Sortierung", "Sort"), [T("Nach Pfad", "By path"), T("Nach Anzahl Verbindungen", "By number of connections"), T("Zuletzt geändert", "Last changed")], 220);
         _layout.Toolbar.Changed += (_, _) => Refresh();

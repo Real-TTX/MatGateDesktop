@@ -35,6 +35,24 @@ public sealed partial class UiTests
 {
     private static readonly string? ShotFolder = Environment.GetEnvironmentVariable("MATGATE_SCREENSHOTS");
 
+    /// <summary>The texts are short: a page as wide as its longest one would jump from tab to tab (PageColumn).</summary>
+    [AvaloniaFact]
+    public void The_settings_keep_their_width_from_tab_to_tab()
+    {
+        using var data = new TestData();
+        var window = new MainWindow { Width = 1360, Height = 860 }.HiddenOnExit();
+        window.ShowFromTray();
+        Settle(window);
+        foreach (var tab in new[] { SettingsPage.GeneralTab, SettingsPage.SessionsTab, SettingsPage.CloudTab, SettingsPage.UpdatesTab, SettingsPage.AdvancedTab })
+        {
+            window.ShowSettings(tab);
+            Settle(window);
+            Assert.Equal(880, window.SettingsPage.Tabs.Bounds.Width, 1.0);
+        }
+
+        window.Close();
+    }
+
     [AvaloniaFact]
     public void Anwendung_ins_Tray_minimieren_turned_off_takes_the_tray_icon_away_and_closing_ends_MatGate()
     {
@@ -57,7 +75,7 @@ public sealed partial class UiTests
             Settle(window);
             var page = window.SettingsPage;
             Assert.False(page.TraySwitch.IsChecked);
-            Assert.Contains("Schließen beendet MatGate", page.TrayRow.Description);
+            Assert.Contains("Beim Schließen läuft MatGate", page.TrayRow.Description);
             window.Close();
             Settle(window);
             Assert.Equal(1, exits);

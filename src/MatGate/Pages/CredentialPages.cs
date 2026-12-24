@@ -26,8 +26,8 @@ public sealed class CredentialsPage : UserControl
     public CredentialsPage()
     {
         _layout = new ListLayout<StoredCredential>(T("Zugangsdaten", "Credentials"),
-            T("Benutzer und Passwort einmal speichern und in vielen Verbindungen verwenden. Passwörter liegen geschützt auf diesem Computer (Windows: DPAPI, macOS: Schlüsselbund) und gehen nie in die Cloud.",
-                "Save user and password once and use them in many connections. Passwords stay protected on this computer (Windows: DPAPI, macOS: Keychain) and never go to the cloud."),
+            T("Einmal speichern, in vielen Verbindungen verwenden. Passwörter bleiben auf diesem Computer.",
+                "Save once, use in many connections. Passwords stay on this computer."),
             T("Name, Benutzer oder Domäne suchen", "Search name, user or domain"), T("Zugangsdaten", "Credentials"), Row);
         _filter = _layout.Toolbar.AddChoice(T("Passwort", "Password"), [T("Alle", "All"), T("Mit Passwort auf diesem Computer", "With password on this computer"), T("Ohne Passwort", "Without password")], 260);
         _layout.Toolbar.Changed += (_, _) => Refresh();

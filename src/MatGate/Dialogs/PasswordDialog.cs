@@ -41,7 +41,7 @@ public sealed class PasswordDialog : MatWindow
         var heading = new TextBlock { Text = F("Kennwort für {0}", "Password for {0}", computer), FontSize = MatTokens.Type.FsLg, FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 0, 0, 8), TextWrapping = TextWrapping.Wrap };
         var text = new TextBlock
         {
-            Text = T("Das Kennwort steht auf dem Bildschirm des anderen PCs (sechs Zeichen). Wer dort sitzt, nennt es dir.", "The password is shown on the other PC’s screen (six characters). The person sitting there will tell you."),
+            Text = T("Die sechs Zeichen stehen auf dem Bildschirm des anderen PCs.", "The six characters are on the other PC’s screen."),
             TextWrapping = TextWrapping.Wrap,
             Margin = new Thickness(0, 0, 0, 14),
         }.Themed("MatText.Muted");
