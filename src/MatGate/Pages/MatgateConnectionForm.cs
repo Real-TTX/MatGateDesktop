@@ -70,7 +70,7 @@ public sealed class MatgateConnectionForm : UserControl
         var notes = _layout.AddTab(T("Notizen", "Notes"));
 
         _sharedRow = FormFields.SwitchRow(T("Mit anderen teilen", "Share with others"),
-            T("Aus: deine eigene Verbindung auf dem MatGate-Server. An: eine gemeinsame, die die Verwalter des Servers anderen freigeben.", "Off: your own connection on the MatGate server. On: a shared one that the server’s administrators share with others."), _shared, isLast: true);
+            T("An: Die Verwalter des Servers können sie für andere freigeben.", "On: the server’s administrators can share it with others."), _shared, isLast: true);
         _urlField = fields.Add(nameof(MatgateConnectionDraft.Url), T("Adresse der Website", "Website address"), _url, T("Ohne http(s):// nimmt der MatGate-Server https.", "Without http(s):// the MatGate server uses https."), general);
         _rootField = fields.Add(nameof(MatgateConnectionDraft.RootPath), T("Startordner", "Start folder"), _rootPath, T("SMB: Freigabe/Ordner; leer: ganz oben.", "SMB: share/folder; empty: the very top."), general);
         _databaseField = fields.Add(nameof(MatgateConnectionDraft.Database), T("Datenbank", "Database"), _database, tab: general);
@@ -169,8 +169,8 @@ public sealed class MatgateConnectionForm : UserControl
         _rootPath.Text = draft.RootPath;
         _database.Text = draft.Database;
         _passwordNote.Text = _existing?.HasStoredLogin == true
-            ? T("Der MatGate-Server hat ein Passwort für diese Verbindung gespeichert. Es bleibt dort – ändern nur auf dem Server.", "The MatGate server has stored a password for this connection. It stays there – change it only on the server.")
-            : T("Diese App schickt dem MatGate-Server nie ein Passwort. Ein gespeichertes Passwort setzt du auf dem Server; sonst fragt die Sitzung danach.", "This app never sends a password to the MatGate server. You set a stored password on the server; otherwise the session asks for it.");
+            ? T("Das Passwort liegt auf dem MatGate-Server und lässt sich nur dort ändern.", "The password is on the MatGate server and can only be changed there.")
+            : T("Ein Passwort speicherst du auf dem Server; sonst fragt die Sitzung danach.", "Save a password on the server; otherwise the session asks for it.");
 
         // Own or shared: only when there is a choice, only for a new one.
         var user = library?.User;
