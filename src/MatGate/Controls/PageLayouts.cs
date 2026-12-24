@@ -241,7 +241,7 @@ public sealed class EditLayout : UserControl
     /// <summary>A tab with a scrolling column of fields.</summary>
     public TabItem AddTab(string header, params Control[] children)
     {
-        var column = new StackPanel { MaxWidth = 760, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 12, 0, 0) };
+        var column = new PageColumn { MaxWidth = 760, Margin = new Thickness(0, 12, 0, 0) };
         foreach (var child in children)
         {
             column.Children.Add(child);

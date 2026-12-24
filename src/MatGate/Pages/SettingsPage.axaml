@@ -6,10 +6,10 @@
   <!-- Settings in tabs: Allgemein | Sitzungen | MatCloud | Updates | Erweitert. A switch applies at once (like macOS). -->
   <Border Background="{DynamicResource Mat.Surface}">
     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-      <StackPanel Margin="36,28,36,28" MaxWidth="880" HorizontalAlignment="Left">
+      <controls:PageColumn Margin="36,28,36,28" MaxWidth="880">
         <TextBlock Text="{mat:T 'Einstellungen', 'Settings'}" Theme="{StaticResource MatText.PageTitle}" />
         <TextBlock Theme="{StaticResource MatText.Muted}" Margin="0,4,0,0"
-                   Text="{mat:T 'Die Einstellungen dieses Computers. Ordner, Verbindungen und Zugangsdaten gleicht die MatCloud ab (Passwörter nie), diese Einstellungen nicht.', 'The settings of this computer. MatCloud syncs folders, connections and credentials (never passwords), but not these settings.'}" />
+                   Text="{mat:T 'Sie gelten nur für diesen Computer.', 'They apply to this computer only.'}" />
         <controls:InfoBar x:Name="PolicyNote" Margin="0,14,0,0" />
         <controls:InfoBar x:Name="PageMessage" Margin="0,14,0,0" />
 
@@ -25,7 +25,7 @@
                 </ComboBox>
               </mat:MatSettingRow>
               <mat:MatLanguageRow x:Name="LanguageRow" />
-              <mat:MatSettingRow Title="{mat:T 'Bei der Anmeldung starten', 'Start at sign-in'}" Description="{mat:T 'Mit „Anwendung ins Tray minimieren“ startet MatGate unsichtbar im Infobereich / in der Menüleiste (die letzten Verbindungen dort mit einem Klick erreichbar), sonst mit seinem Fenster.', 'With “Minimize to tray”, MatGate starts hidden in the notification area / menu bar (with the recent connections one click away there), otherwise with its window.'}">
+              <mat:MatSettingRow Title="{mat:T 'Bei der Anmeldung starten', 'Start at sign-in'}">
                 <ToggleSwitch x:Name="AutostartSwitch" OnContent="" OffContent="" AutomationProperties.Name="{mat:T 'Bei der Anmeldung starten', 'Start at sign-in'}" />
               </mat:MatSettingRow>
               <!-- "Anwendung ins Tray minimieren" (TrayBehavior: its description says what it does on this system) -->
@@ -38,32 +38,32 @@
           <!-- ===== Sessions ===== -->
           <TabItem x:Name="SessionsTabItem" Header="{mat:T 'Sitzungen', 'Sessions'}">
             <StackPanel>
-              <mat:MatSettingRow Title="{mat:T 'Sitzungen öffnen', 'Open sessions'}" Description="{mat:T 'Sitzungen (Remote Desktop, VNC, SSH, Dateien, Websites, Datenbanken) öffnen als Tab rechts vom Menü (wie in Royal TS), in einem eigenen Fenster oder gleich im Vollbild. Ein Tab lässt sich jederzeit abdocken.', 'Sessions (Remote Desktop, VNC, SSH, files, websites, databases) open as a tab right of the menu (as in Royal TS), in a window of their own or straight in full screen. A tab can be undocked at any time.'}">
+              <mat:MatSettingRow Title="{mat:T 'Sitzungen öffnen', 'Open sessions'}" Description="{mat:T 'Einen Tab kannst du jederzeit abdocken.', 'You can undock a tab at any time.'}">
                 <ComboBox x:Name="OpenInChoice" MinWidth="220" AutomationProperties.Name="{mat:T 'Sitzungen öffnen', 'Open sessions'}">
                   <ComboBoxItem Content="{mat:T 'Als Tab im Hauptfenster', 'As a tab in the main window'}" />
                   <ComboBoxItem Content="{mat:T 'Im eigenen Fenster', 'In a window of its own'}" />
                   <ComboBoxItem Content="{mat:T 'Im Vollbild', 'In full screen'}" />
                 </ComboBox>
               </mat:MatSettingRow>
-              <mat:MatSettingRow Title="{mat:T 'Vor dem Schließen fragen', 'Ask before closing'}" Description="{mat:T 'Fragt, bevor das Fenster einer verbundenen Sitzung geschlossen wird – und bevor das Schließen des Hauptfensters MatGate mit verbundenen Sitzungen beendet.', 'Asks before the window of a connected session is closed – and before closing the main window quits MatGate with connected sessions.'}">
+              <mat:MatSettingRow Title="{mat:T 'Vor dem Schließen fragen', 'Ask before closing'}" Description="{mat:T 'Fragt, bevor eine verbundene Sitzung beendet wird.', 'Asks before a connected session ends.'}">
                 <ToggleSwitch x:Name="ConfirmCloseSwitch" OnContent="" OffContent="" AutomationProperties.Name="{mat:T 'Vor dem Schließen fragen', 'Ask before closing'}" />
               </mat:MatSettingRow>
-              <mat:MatSettingRow Title="{mat:T 'Monitore für Remote Desktop', 'Monitors for Remote Desktop'}" Description="{mat:T 'Ein Monitor: die Sitzung im Tab oder Fenster. Alle Monitore: im Vollbild über alle Monitore dieses Computers. Eine Verbindung kann es unter „Anzeige“ anders sagen.', 'One monitor: the session in the tab or window. All monitors: in full screen across all monitors of this computer. A connection can say otherwise under “Display”.'}">
+              <mat:MatSettingRow Title="{mat:T 'Monitore für Remote Desktop', 'Monitors for Remote Desktop'}" Description="{mat:T 'Eine Verbindung kann es unter „Anzeige“ anders einstellen.', 'A connection can set its own under “Display”.'}">
                 <ComboBox x:Name="MonitorsChoice" MinWidth="220" AutomationProperties.Name="{mat:T 'Monitore für Remote Desktop', 'Monitors for Remote Desktop'}">
                   <ComboBoxItem Content="{mat:T 'Ein Monitor', 'One monitor'}" />
                   <ComboBoxItem Content="{mat:T 'Alle Monitore', 'All monitors'}" />
                 </ComboBox>
               </mat:MatSettingRow>
-              <mat:MatSettingRow Title="{mat:T 'Leiste im Vollbild', 'Bar in full screen'}" Description="{mat:T 'Am oberen Rand: die Leiste ist versteckt (ein kleiner Griff zeigt, wo) und kommt, wenn der Zeiger kurz am oberen Rand bleibt oder den Griff berührt; sie geht wieder, wenn der Zeiger sich von ihr entfernt. Immer sichtbar: sie bleibt stehen.', 'At the top edge: the bar is hidden (a small handle shows where) and appears when the pointer rests at the top edge for a moment or touches the handle; it goes away when the pointer moves away from it. Always visible: it stays.'}">
+              <mat:MatSettingRow Title="{mat:T 'Leiste im Vollbild', 'Bar in full screen'}" Description="{mat:T 'Am oberen Rand: Sie kommt, wenn der Zeiger ihn berührt.', 'At the top edge: it appears when the pointer touches it.'}">
                 <ComboBox x:Name="FullBarChoice" MinWidth="220" AutomationProperties.Name="{mat:T 'Leiste im Vollbild', 'Bar in full screen'}">
                   <ComboBoxItem Content="{mat:T 'Am oberen Rand', 'At the top edge'}" />
                   <ComboBoxItem Content="{mat:T 'Immer sichtbar', 'Always visible'}" />
                 </ComboBox>
               </mat:MatSettingRow>
-              <mat:MatSettingRow Title="{mat:T 'Statusleiste zeigen', 'Show status bar'}" Description="{mat:T 'Unter dem Remote-Desktop wie beim MatGate-Server im Browser: Bilder pro Sekunde, Latenz und Datenrate mit der letzten Minute als kleinem Graph; ein Klick zeigt alle Werte und den Graph groß.', 'Below the remote desktop, as on the MatGate server in the browser: frames per second, latency and data rate with the last minute as a small graph; a click shows all values and the graph large.'}">
+              <mat:MatSettingRow Title="{mat:T 'Statusleiste zeigen', 'Show status bar'}" Description="{mat:T 'Bilder pro Sekunde, Latenz und Datenrate unter dem Bild.', 'Frames per second, latency and data rate below the picture.'}">
                 <ToggleSwitch x:Name="StatusSwitch" OnContent="" OffContent="" AutomationProperties.Name="{mat:T 'Status der Verbindung zeigen', 'Show connection status'}" />
               </mat:MatSettingRow>
-              <mat:MatSettingRow Title="{mat:T 'SSH im Terminal des Systems', 'SSH in the system’s terminal'}" Description="{mat:T 'Aus: SSH öffnet im Terminal von MatGate (als Tab oder Fenster wie oben). An: im Terminal des Systems mit OpenSSH.', 'Off: SSH opens in MatGate’s terminal (as a tab or window as above). On: in the system’s terminal with OpenSSH.'}">
+              <mat:MatSettingRow Title="{mat:T 'SSH im Terminal des Systems', 'SSH in the system’s terminal'}" Description="{mat:T 'SSH öffnet dann nicht mehr in MatGate.', 'SSH then no longer opens in MatGate.'}">
                 <ToggleSwitch x:Name="SshSystemSwitch" OnContent="" OffContent="" AutomationProperties.Name="{mat:T 'SSH im Terminal des Systems', 'SSH in the system’s terminal'}" />
               </mat:MatSettingRow>
               <mat:MatSettingRow x:Name="SshTerminalRow" Title="{mat:T 'Terminal für SSH', 'Terminal for SSH'}" BorderThickness="0">
@@ -77,11 +77,11 @@
           <TabItem x:Name="CloudTabItem" Header="MatCloud">
             <StackPanel>
               <TextBlock Theme="{StaticResource MatText.Muted}" Margin="0,0,0,16"
-                         Text="{mat:T 'Mit der MatCloud sind deine Ordner, Verbindungen und Zugangsdaten (ohne Passwörter) auf allen Geräten gleich – was davon, wählst du unten. Passwörter und Einstellungen bleiben auf jedem Computer.', 'With MatCloud, your folders, connections and credentials (without passwords) are the same on all devices – you choose which of them below. Passwords and settings stay on each computer.'}" />
+                         Text="{mat:T 'Deine Bibliothek ist auf allen Geräten gleich. Passwörter bleiben auf jedem Computer.', 'Your library is the same on all devices. Passwords stay on each computer.'}" />
               <controls:InfoBar x:Name="CloudMessage" />
 
               <!-- Not connected: sign in, in the browser (every account, also MatIdentity) or with user name and password -->
-              <StackPanel x:Name="CloudLogin" MaxWidth="520" HorizontalAlignment="Left">
+              <controls:PageColumn x:Name="CloudLogin" MaxWidth="520">
                 <mat:MatFormField Label="{mat:T 'Adresse der Cloud', 'Cloud address'}" controls:FormErrors.Field="ServerUrl" Hint="{mat:T 'Nur ändern, wenn du eine eigene MatCloud betreibst.', 'Change it only if you run a MatCloud of your own.'}">
                   <TextBox x:Name="ServerUrlBox" Watermark="https://" />
                 </mat:MatFormField>
@@ -92,7 +92,7 @@
                 <!-- The first way: in the browser -->
                 <StackPanel x:Name="BrowserSignIn" Margin="0,6,0,0">
                   <TextBlock Theme="{StaticResource MatText.Muted}" Margin="0,0,0,12"
-                             Text="{mat:T 'Die Anmeldung öffnet sich im Browser: Melde dich dort an – mit deinem Konto der MatCloud oder über MatIdentity – und bestätige den Code, den MatGate dir zeigt.', 'The sign-in opens in the browser: sign in there – with your MatCloud account or via MatIdentity – and confirm the code MatGate shows you.'}" />
+                             Text="{mat:T 'Melde dich im Browser an und bestätige den Code, den MatGate dir zeigt.', 'Sign in in the browser and confirm the code MatGate shows you.'}" />
                   <controls:ActionBar>
                     <Button x:Name="BrowserConnectButton" Theme="{StaticResource MatButton.Primary}" Click="OnBrowserConnectClick">
                       <controls:IconLabel Icon="globe" Text="{mat:T 'Im Browser anmelden', 'Sign in in the browser'}" />
@@ -111,7 +111,7 @@
                                          FontWeight="SemiBold" LetterSpacing="3" Foreground="{DynamicResource Mat.AccentText}" AutomationProperties.Name="Code" />
                     <TextBlock TextWrapping="Wrap" FontWeight="SemiBold" Text="{mat:T 'Bestätige den Code im Browser.', 'Confirm the code in the browser.'}" />
                     <TextBlock x:Name="BrowserCodeHint" Theme="{StaticResource MatText.Muted}"
-                               Text="{mat:T 'Melde dich auf der Seite der MatCloud an und prüfe, dass dort derselbe Code steht. MatGate verbindet sich, sobald du bestätigt hast.', 'Sign in on the MatCloud page and check that it shows the same code. MatGate connects as soon as you have confirmed.'}" />
+                               Text="{mat:T 'Prüfe, dass im Browser derselbe Code steht, und bestätige ihn.', 'Check that the browser shows the same code and confirm it.'}" />
                     <controls:ActionBar Margin="0,4,0,0">
                       <Button x:Name="OpenLinkButton" Click="OnOpenLinkClick">
                         <controls:IconLabel Icon="external" Text="{mat:T 'Seite erneut öffnen', 'Open the page again'}" />
@@ -140,7 +140,7 @@
                     </Button>
                   </controls:ActionBar>
                 </StackPanel>
-              </StackPanel>
+              </controls:PageColumn>
 
               <!-- Connected: state and actions -->
               <StackPanel x:Name="CloudConnected" IsVisible="False" Spacing="16">
@@ -172,19 +172,19 @@
               </StackPanel>
 
               <!-- What goes through the cloud (also before signing in: the choice counts from the first sync on) -->
-              <StackPanel Margin="0,28,0,0" MaxWidth="760" HorizontalAlignment="Left">
+              <controls:PageColumn Margin="0,28,0,0" MaxWidth="760">
                 <TextBlock Text="{mat:T 'Was abgeglichen wird', 'What is synced'}" Theme="{StaticResource MatText.SectionTitle}" Margin="0,0,0,6" />
                 <mat:MatSettingRow Title="{mat:T 'Ordner und Verbindungen', 'Folders and connections'}"
-                                   Description="{mat:T 'Die Bibliothek mit jeder Verbindung und ihren Einstellungen. Aus: sie bleibt auf diesem Computer.', 'The library with every connection and its settings. Off: it stays on this computer.'}">
+                                   Description="{mat:T 'Jede Verbindung mit ihren Einstellungen.', 'Every connection with its settings.'}">
                   <ToggleSwitch x:Name="SyncLibrarySwitch" OnContent="" OffContent="" AutomationProperties.Name="{mat:T 'Ordner und Verbindungen abgleichen', 'Sync folders and connections'}" />
                 </mat:MatSettingRow>
                 <mat:MatSettingRow Title="{mat:T 'Zugangsdaten', 'Credentials'}" BorderThickness="0"
-                                   Description="{mat:T 'Name, Benutzer und Domäne – nie das Passwort. Aus: Verbindungen mit diesen Zugangsdaten fragen auf anderen Geräten nach Benutzer und Passwort.', 'Name, user and domain – never the password. Off: connections with these credentials ask for user and password on other devices.'}">
+                                   Description="{mat:T 'Name, Benutzer und Domäne, nie das Passwort.', 'Name, user and domain, never the password.'}">
                   <ToggleSwitch x:Name="SyncCredentialsSwitch" OnContent="" OffContent="" AutomationProperties.Name="{mat:T 'Zugangsdaten abgleichen', 'Sync credentials'}" />
                 </mat:MatSettingRow>
                 <TextBlock Theme="{StaticResource MatText.Muted}" TextWrapping="Wrap" Margin="0,10,0,0" x:Name="SyncNeverText"
-                           Text="{mat:T 'Nie abgeglichen: Passwörter und eingefügte SSH-Schlüssel (sie bleiben geschützt auf jedem Computer), „zuletzt verwendet“, die Anmeldung beim MatGate-Server mit seinen Verbindungen und die Einstellungen dieses Computers. Ausschalten löscht nichts – weder hier noch in der Cloud; wieder einschalten gleicht alles nach.', 'Never synced: passwords and pasted SSH keys (they stay protected on each computer), “recent”, the sign-in to the MatGate server with its connections and the settings of this computer. Turning it off deletes nothing – neither here nor in the cloud; turning it on again catches up on everything.'}" />
-              </StackPanel>
+                           Text="{mat:T 'Passwörter und SSH-Schlüssel bleiben auf diesem Computer. Ausschalten löscht nichts.', 'Passwords and SSH keys stay on this computer. Switching off deletes nothing.'}" />
+              </controls:PageColumn>
             </StackPanel>
           </TabItem>
 
@@ -206,7 +206,7 @@
                 <StackPanel Spacing="10">
                   <TextBlock FontWeight="SemiBold" Text="{mat:T 'Updates kommen über den MatLauncher', 'Updates come through MatLauncher'}" />
                   <TextBlock TextWrapping="Wrap" Theme="{StaticResource MatText.Muted}"
-                             Text="{mat:T 'Der MatLauncher hat diese App installiert und hält sie aktuell. Er spielt ein Update ein, sobald die App geschlossen ist.', 'MatLauncher installed this app and keeps it up to date. It installs an update as soon as the app is closed.'}" />
+                             Text="{mat:T 'Der MatLauncher spielt Updates ein, sobald die App geschlossen ist.', 'The MatLauncher installs updates once the app is closed.'}" />
                   <Button x:Name="ShowInLauncherButton" Click="OnShowInLauncherClick" HorizontalAlignment="Left">
                     <controls:IconLabel Icon="external" Text="{mat:T 'Im MatLauncher öffnen', 'Open in MatLauncher'}" />
                   </Button>
@@ -229,7 +229,7 @@
                 <ToggleSwitch x:Name="CheckUpdatesSwitch" OnContent="" OffContent="" AutomationProperties.Name="{mat:T 'Automatisch nach Updates suchen', 'Check for updates automatically'}" />
               </mat:MatSettingRow>
               <mat:MatSettingRow Title="{mat:T 'Updates automatisch installieren', 'Install updates automatically'}" BorderThickness="0"
-                                 Description="{mat:T 'Full-Auto-Update: neue Versionen werden ohne Rückfrage installiert, MatGate startet danach neu im Hintergrund.', 'Full auto-update: new versions are installed without asking, and MatGate then restarts in the background.'}">
+                                 Description="{mat:T 'Neue Versionen werden ohne Rückfrage installiert.', 'New versions are installed without asking.'}">
                 <ToggleSwitch x:Name="AutoInstallSwitch" OnContent="" OffContent="" AutomationProperties.Name="{mat:T 'Updates automatisch installieren', 'Install updates automatically'}" />
               </mat:MatSettingRow>
             </StackPanel>
@@ -244,13 +244,13 @@
                 </Button>
               </mat:MatSettingRow>
               <mat:MatSettingRow Title="{mat:T 'Problembericht', 'Problem report'}" x:Name="LogFolderRow"
-                                 Description="{mat:T 'Stürzt MatGate ab oder hängt es, steht ein Bericht im Log-Ordner – schick ihn mit, wenn du ein Problem meldest.', 'If MatGate crashes or hangs, a report is in the log folder – send it along when you report a problem.'}">
+                                 Description="{mat:T 'Schick den Bericht mit, wenn du ein Problem meldest.', 'Send the report along when you report a problem.'}">
                 <Button Click="OnOpenLogFolderClick">
                   <controls:IconLabel Icon="file-text" Text="{mat:T 'Log-Ordner öffnen', 'Open log folder'}" />
                 </Button>
               </mat:MatSettingRow>
               <mat:MatSettingRow Title="{mat:T 'Einstellungen zurücksetzen', 'Reset settings'}" BorderThickness="0"
-                                 Description="{mat:T 'Alle Einstellungen dieses Computers auf den Anfang – Verbindungen, Zugangsdaten, MatCloud und MatGate-Server bleiben.', 'All settings of this computer back to the start – connections, credentials, MatCloud and MatGate servers stay.'}">
+                                 Description="{mat:T 'Verbindungen, Zugangsdaten und Server bleiben.', 'Connections, credentials and servers stay.'}">
                 <Button x:Name="ResetButton" Theme="{StaticResource MatButton.Danger}" Click="OnResetClick">
                   <controls:IconLabel Icon="restore" Text="{mat:T 'Zurücksetzen', 'Reset'}" />
                 </Button>
@@ -259,7 +259,7 @@
             </StackPanel>
           </TabItem>
         </TabControl>
-      </StackPanel>
+      </controls:PageColumn>
     </ScrollViewer>
   </Border>
 </UserControl>

@@ -6,7 +6,7 @@
   <!-- About MatGate: reached through the version at the foot of the menu (DESK-04); the version reads as everywhere (SETUP-07). -->
   <Border Background="{DynamicResource Mat.Surface}">
     <ScrollViewer VerticalScrollBarVisibility="Auto">
-      <StackPanel Margin="36,28" MaxWidth="680" HorizontalAlignment="Left" Spacing="18">
+      <controls:PageColumn Margin="36,28" MaxWidth="680" Spacing="18">
         <TextBlock Text="{mat:T 'Über MatGate', 'About MatGate'}" Theme="{StaticResource MatText.PageTitle}" />
         <Border Theme="{StaticResource MatCard}" Padding="24">
           <StackPanel Spacing="18">
@@ -35,7 +35,7 @@
               </Grid>
             </Border>
             <TextBlock TextWrapping="Wrap" LineHeight="21"
-                       Text="{mat:T 'MatGate Desktop ist MatGate für Windows und macOS und verwaltet deine Remote-Verbindungen an einem Ort, auch ganz ohne Server: Ordner, Verbindungen (RDP, VNC, SSH) und gespeicherte Zugangsdaten. Remote Desktop und VNC laufen mit der Engine des MatGate-Servers direkt in dieser App, SSH im eigenen Terminal, Dateien (SFTP, FTP, SMB, WebDAV), Websites und Datenbanken (SQL Server, MySQL, PostgreSQL) mit dem Code des MatGate-Servers – alles als Tabs im Hauptfenster. Die MatCloud gleicht die Bibliothek zwischen deinen Geräten ab (Passwörter nie), ein MatGate-Server kann als Gateway dazukommen.', 'MatGate Desktop is MatGate for Windows and macOS and manages your remote connections in one place, even without any server: folders, connections (RDP, VNC, SSH) and saved credentials. Remote Desktop and VNC run with the MatGate server’s engine right in this app, SSH in its own terminal, files (SFTP, FTP, SMB, WebDAV), websites and databases (SQL Server, MySQL, PostgreSQL) with the MatGate server’s code – all as tabs in the main window. MatCloud syncs the library between your devices (never passwords), and a MatGate server can join as a gateway.'}" />
+                       Text="{mat:T 'Deine Remote-Verbindungen an einem Ort, auch ganz ohne Server.', 'Your remote connections in one place, even without a server.'}" />
             <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto,Auto">
               <TextBlock Text="{mat:T 'Kanal', 'Channel'}" Theme="{StaticResource MatText.Muted}" Margin="0,3,24,3" />
               <TextBlock Grid.Column="1" x:Name="ChannelText" Margin="0,3" />
@@ -57,7 +57,7 @@
             <controls:IconLabel Icon="back" Text="{mat:T 'Zurück', 'Back'}" />
           </Button>
         </controls:ActionBar>
-      </StackPanel>
+      </controls:PageColumn>
     </ScrollViewer>
   </Border>
 </UserControl>

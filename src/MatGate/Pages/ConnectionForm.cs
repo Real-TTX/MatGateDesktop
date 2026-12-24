@@ -122,14 +122,14 @@ public sealed class ConnectionForm : UserControl
             T("Eine Datei dieses Computers mit dem privaten Schlüssel (optional).", "A file on this computer with the private key (optional)."), signIn);
         AutomationProperties.SetName(_keyText, T("SSH-Schlüssel", "SSH key"));
         _keyTextField = fields.Add(SshKeys.Field, T("SSH-Schlüssel", "SSH key"), new StackPanel { Spacing = 8, Children = { _keyText, _removeKey } },
-            T("Oder den privaten Schlüssel hier einfügen (OpenSSH, PEM oder PuTTY, optional). Er bleibt geschützt auf diesem Computer und geht nie in die Cloud. Ist er verschlüsselt, ist das Passwort seine Passphrase.",
-                "Or paste the private key here (OpenSSH, PEM or PuTTY, optional). It stays protected on this computer and never goes to the cloud. If it is encrypted, the password is its passphrase."), signIn);
+            T("Oder den privaten Schlüssel hier einfügen; das Passwort ist dann seine Passphrase.",
+                "Or paste the private key here; the password is then its passphrase."), signIn);
         _keyboardRow = FormFields.Row(T("Tastatur", "Keyboard"), T("Das Tastaturlayout, das der Server für diese Sitzung annimmt.", "The keyboard layout the server assumes for this session."), _keyboard);
         AutomationProperties.SetName(_url, T("Adresse der Website", "Website address"));
         AutomationProperties.SetName(_rootPath, T("Startordner", "Start folder"));
         AutomationProperties.SetName(_database, T("Datenbank", "Database"));
         _urlField = fields.Add(nameof(RemoteConnection.Url), T("Adresse der Website", "Website address"), _url, T("Ohne http(s):// nimmt MatGate https.", "Without http(s):// MatGate uses https."), general);
-        _rootField = fields.Add(nameof(RemoteConnection.RootPath), T("Startordner", "Start folder"), _rootPath, T("Der Ordner, in dem die Verbindung beginnt und den sie nicht verlässt (SMB: Freigabe/Ordner; leer: ganz oben).", "The folder where the connection starts and which it does not leave (SMB: share/folder; empty: the very top)."), general);
+        _rootField = fields.Add(nameof(RemoteConnection.RootPath), T("Startordner", "Start folder"), _rootPath, T("Der Ordner, in dem die Verbindung beginnt (SMB: Freigabe/Ordner).", "The folder the connection starts in (SMB: share/folder)."), general);
         _databaseField = fields.Add(nameof(RemoteConnection.Database), T("Datenbank", "Database"), _database, tab: general);
         // A switch among fields: no line below, the room a field leaves before the next one.
         _generalCertificateRow = FormFields.SwitchRow(T("Zertifikat nicht prüfen", "Do not check the certificate"), T("Für Server mit selbst ausgestelltem Zertifikat (SQL Server: TrustServerCertificate).", "For servers with a self-signed certificate (SQL Server: TrustServerCertificate)."), _generalCertificate, isLast: true);
@@ -148,14 +148,14 @@ public sealed class ConnectionForm : UserControl
         _driveMode.SelectionChanged += (_, _) => _driveFolders.IsVisible = _addFolder.IsVisible = _driveMode.SelectedIndex == 2;
         _addFolder.Click += async (_, _) => await AddFolderAsync();
         _monitorRow = fields.Add(nameof(RemoteConnection.Monitors), T("Monitore", "Monitors"), new StackPanel { Children = { _monitorMode, _monitorChoices } },
-            T("Mehrere Monitore: die Sitzung im Vollbild über alle gewählten; ein gewählter Monitor allein: Vollbild auf ihm. Nicht bei einer Sitzung auf dem MatGate-Server.",
-                "Several monitors: the session in full screen across all chosen ones; one chosen monitor alone: full screen on it. Not for a session on the MatGate server."), _displayTab);
+            T("Mehrere Monitore: Vollbild über alle gewählten.",
+                "Several monitors: full screen across all chosen ones."), _displayTab);
         AutomationProperties.SetName(_playSound, T("Ton abspielen", "Play sound"));
-        _soundRow = FormFields.SwitchRow(T("Ton abspielen", "Play sound"), T("Der Ton des Remote-Desktops kommt aus den Lautsprechern dieses Computers; in der Sitzung lässt er sich ein- und ausschalten.", "The sound of the remote desktop comes from the speakers of this computer; you can turn it on and off in the session."), _playSound);
+        _soundRow = FormFields.SwitchRow(T("Ton abspielen", "Play sound"), T("Der Ton kommt aus den Lautsprechern dieses Computers.", "The sound comes from this computer’s speakers."), _playSound);
         _driveRow = fields.Add(nameof(RemoteConnection.Drives), T("Laufwerke", "Drives"),
             new StackPanel { Children = { _driveMode, _driveFolders, new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, Margin = new Avalonia.Thickness(0, 8, 0, 0), Children = { _addFolder } } } },
-            F("Ordner dieses Computers erscheinen im Explorer des Remote-PCs („… auf {0}“); ein Ordner, den es auf einem anderen Computer nicht gibt, fehlt dort. Nicht bei einer Sitzung auf dem MatGate-Server.",
-                "Folders of this computer appear in the Explorer of the remote PC (“… on {0}”); a folder that does not exist on another computer is missing there. Not for a session on the MatGate server.",
+            F("Diese Ordner erscheinen im Explorer des Remote-PCs („… auf {0}“).",
+                "These folders appear in the remote PC’s Explorer (“… on {0}”).",
                 MatGate.Core.Infrastructure.AppInfo.MachineName), _displayTab);
 
         EditLayout.ColumnOf(general).Children.AddRange(
@@ -166,10 +166,10 @@ public sealed class ConnectionForm : UserControl
                 fields.Add(nameof(RemoteConnection.Host), T("Adresse", "Address"), _host, T("Rechnername oder IP-Adresse", "Computer name or IP address"), general),
                 fields.Add(nameof(RemoteConnection.Port), "Port", _port, T("Leer: Standard", "Empty: default"), general)),
             _deskIdField = fields.Add("DeskId", T("Desk-ID", "Desk ID"), _deskId, T("Die neun Ziffern, die der andere PC anzeigt (oder die ein Gerät auf dem Server hat).", "The nine digits the other PC shows (or that a device has on the server)."), general),
-            _deskAccountField = fields.Add(nameof(RemoteConnection.DeskAccountId), T("Konto", "Account"), _deskAccount, T("Der Desk-Server (MatGate-Server oder MatDesk), bei dem diese Desk-ID liegt. Konten unter „Desk“.", "The Desk server (MatGate server or MatDesk) that holds this Desk ID. Accounts under “Desk”."), general),
+            _deskAccountField = fields.Add(nameof(RemoteConnection.DeskAccountId), T("Konto", "Account"), _deskAccount, T("Der Server, bei dem diese Desk-ID liegt.", "The server this Desk ID belongs to."), general),
             _deskModeField = fields.Add(nameof(RemoteConnection.DeskViewOnly), T("Modus", "Mode"), _deskMode,
-                T("Steuern: Maus und Tastatur gehen an den anderen PC. Nur ansehen: du siehst zu, nichts erreicht den PC – in der Sitzung kannst du die Steuerung anfordern (die Person dort muss zustimmen).",
-                    "Control: mouse and keyboard go to the other PC. View only: you watch, nothing reaches the PC – in the session you can request control (the person there has to agree)."), general),
+                T("Nur ansehen: Du siehst zu und kannst die Steuerung später anfordern.",
+                    "View only: you watch and can ask for control later."), general),
             _urlField,
             _rootField,
             _databaseField,
@@ -180,7 +180,7 @@ public sealed class ConnectionForm : UserControl
         EditLayout.ColumnOf(signIn).Children.AddRange(
         [
             fields.Add(nameof(RemoteConnection.CredentialId), T("Zugangsdaten", "Credentials"), _credential,
-                T("Gespeicherte Zugangsdaten gelten für viele Verbindungen. Ohne: Benutzer hier, das Passwort fragt die App beim Verbinden.", "Saved credentials apply to many connections. Without: the user here, the app asks for the password when connecting."), signIn),
+                T("Ohne gespeicherte Zugangsdaten fragt die App beim Verbinden nach dem Passwort.", "Without saved credentials the app asks for the password when connecting."), signIn),
             _userField,
             _domainField,
             _keyField,
@@ -197,16 +197,16 @@ public sealed class ConnectionForm : UserControl
             _certificateRow,
         ]);
         _matgateField = fields.Add(nameof(RemoteConnection.MatgateConnectionId), T("Verbindung auf dem MatGate-Server", "Connection on the MatGate server"), _matgateConnection,
-            T("Der MatGate-Server verbindet mit Adresse und Port seiner Verbindung (auch durch seinen Tunnel); Benutzer und Passwort kommen von hier.", "The MatGate server connects with the address and port of its connection (also through its tunnel); user and password come from here."), gateway);
+            T("Der MatGate-Server verbindet; Benutzer und Passwort kommen von hier.", "The MatGate server connects; user and password come from here."), gateway);
         _sessionOnMatgateRow = FormFields.SwitchRow(T("Sitzung auf dem MatGate-Server", "Session on the MatGate server"),
-            T("Der MatGate-Server selbst verbindet sich – mit der Anmeldung, die dort gespeichert ist – und schickt das Bild hierher. Für Verbindungen, deren Passwort nur der Server kennt oder die du nur ansehen darfst.",
-                "The MatGate server connects itself – with the sign-in saved there – and sends the picture here. For connections whose password only the server knows or that you may only view."),
+            T("Der MatGate-Server verbindet mit der Anmeldung, die dort gespeichert ist.",
+                "The MatGate server connects with the sign-in saved there."),
             _sessionOnMatgate, isLast: true);
         _matgateConnection.SelectionChanged += (_, _) => ApplyWatchOnly();
         EditLayout.ColumnOf(gateway).Children.AddRange(
         [
             fields.Add(nameof(RemoteConnection.MatgateAccountId), T("Verbinden über", "Connect via"), _via,
-                T("Direkt von diesem Computer – oder über einen MatGate-Server, wenn das Ziel nur von dort erreichbar ist (die Server unter „MatGate-Server“).", "Directly from this computer – or via a MatGate server when the target is only reachable from there (the servers under “MatGate server”)."), gateway),
+                T("Direkt von diesem Computer oder über einen MatGate-Server.", "Directly from this computer or through a MatGate server."), gateway),
             _matgateField,
             _sessionOnMatgateRow,
         ]);

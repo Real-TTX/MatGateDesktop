@@ -49,8 +49,8 @@ public partial class SettingsPage : UserControl
             }
         });
         TrayRow.Description = TrayBehavior.Description;
-        SshTerminalRow.Description = T("Leer: Windows Terminal bzw. Terminal.app. Sonst ein Befehl, in dem {ssh} für den SSH-Befehl steht, z. B. wezterm start -- {ssh}.",
-            "Empty: Windows Terminal or Terminal.app. Otherwise a command in which {ssh} stands for the SSH command, e.g. wezterm start -- {ssh}.");
+        SshTerminalRow.Description = T("Ein Befehl mit {ssh}, z. B. wezterm start -- {ssh}. Leer: das Terminal des Systems.",
+            "A command with {ssh}, e.g. wezterm start -- {ssh}. Empty: the system’s terminal.");
         PolicyHint.Text = T(@"Administratoren können MatGate per Richtlinie einschränken (LockConfiguration, DisableCloud, DisableUpdates, DisableMatgate, DisableSavedPasswords) – unter Windows in HKLM\SOFTWARE\Policies\MatGate, unter macOS per Konfigurationsprofil info.schmoldt.matgate.desktop.",
             @"Administrators can restrict MatGate by policy (LockConfiguration, DisableCloud, DisableUpdates, DisableMatgate, DisableSavedPasswords) – on Windows in HKLM\SOFTWARE\Policies\MatGate, on macOS with the configuration profile info.schmoldt.matgate.desktop.");
         TraySwitch.IsCheckedChanged += (_, _) => Apply(() => SettingsService.Update(settings => settings with { MinimizeToTray = TraySwitch.IsChecked == true }));
@@ -286,7 +286,7 @@ public partial class SettingsPage : UserControl
             if (await CloudSyncService.ConnectInBrowserAsync(ServerUrlBox.Text ?? "", DeviceNameBox.Text ?? "", start => Ui.Post(() => ShowBrowserCode(start)),
                     Ui.OpenExternal, _browserSignIn.Token))
             {
-                CloudMessage.Show(T("Verbunden. Deine Ordner, Verbindungen und Zugangsdaten werden jetzt mit der MatCloud abgeglichen (ohne Passwörter).", "Connected. Your folders, connections and credentials are now synced with MatCloud (without passwords)."), InfoSeverity.Success);
+                CloudMessage.Show(T("Verbunden. Deine Bibliothek wird jetzt abgeglichen.", "Connected. Your library is now being synced."), InfoSeverity.Success);
             }
         }
         catch (BusinessException exception)
@@ -360,7 +360,7 @@ public partial class SettingsPage : UserControl
             FormErrors.ShowError(this, null, "");
             await CloudSyncService.ConnectAsync(ServerUrlBox.Text ?? "", UserNameBox.Text ?? "", PasswordBox.Text ?? "", DeviceNameBox.Text ?? "");
             PasswordBox.Text = "";
-            CloudMessage.Show(T("Verbunden. Deine Ordner, Verbindungen und Zugangsdaten werden jetzt mit der MatCloud abgeglichen (ohne Passwörter).", "Connected. Your folders, connections and credentials are now synced with MatCloud (without passwords)."), InfoSeverity.Success);
+            CloudMessage.Show(T("Verbunden. Deine Bibliothek wird jetzt abgeglichen.", "Connected. Your library is now being synced."), InfoSeverity.Success);
         }
         catch (BusinessException exception)
         {

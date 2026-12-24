@@ -78,7 +78,7 @@ public sealed class DeskViewPage : UserControl
         AutomationProperties.SetName(_note, T("Notiz", "Note"));
 
         // Neue Verbindung: Desk-ID, name, mode, then Verbinden / In die Bibliothek.
-        _modeField = _fields.Add("Mode", T("Modus", "Mode"), _mode, T("„Nur ansehen“: nichts von hier erreicht den anderen PC; Steuerung lässt sich in der Sitzung anfordern.", "“View only”: nothing from here reaches the other PC; control can be requested in the session."));
+        _modeField = _fields.Add("Mode", T("Modus", "Mode"), _mode, T("Du siehst nur zu; die Steuerung kannst du in der Sitzung anfordern.", "You only watch; you can ask for control in the session."));
         _newConnection.Content = new StackPanel
         {
             Spacing = 4,
@@ -89,7 +89,7 @@ public sealed class DeskViewPage : UserControl
                     Spacing = 4,
                     Children =
                     {
-                        _fields.Add("DeskId", "Desk-ID", _deskId, T("Die neun Ziffern, die der andere PC zeigt (QuickDesk, „Diesen PC freigeben“). Der andere PC wird immer gefragt.", "The nine digits the other PC shows (QuickDesk, “Share this PC”). The other PC is always asked.")),
+                        _fields.Add("DeskId", "Desk-ID", _deskId, T("Die neun Ziffern, die QuickDesk am anderen PC zeigt.", "The nine digits QuickDesk shows at the other PC.")),
                         _fields.Add(nameof(RemoteConnection.Name), "Name", _name),
                         _modeField,
                     },
@@ -150,7 +150,7 @@ public sealed class DeskViewPage : UserControl
             }, computer.Online == true ? null : "Mat.TextMuted"))
             .AddColumn(T("Gruppe", "Group"), "1*", computer => DataTable<DeskComputer>.TextCell(computer.Group.Length > 0 ? computer.Group : "–", "Mat.TextMuted"))
             .AddColumn(T("Art", "Kind"), "1.4*", computer => DataTable<DeskComputer>.TextCell(ComputerKind(computer), "Mat.TextMuted"));
-        _computers.EmptyText = T("Noch keine Computer – installierte Geräte (Unbeaufsichtigter Zugriff) und gespeicherte Computer des Servers stehen hier.", "No computers yet – installed devices (unattended access) and the server’s saved computers show here.");
+        _computers.EmptyText = T("Noch keine Computer auf diesem Server.", "No computers on this server yet.");
         _computers.SelectionChanged += (_, _) => ApplyComputerButtons();
         _computers.ItemActivated += async (_, computer) => await ConnectAsync(computer.DeskId, computer.Name, viewOnly: computer.Mode == DeskModes.View);
         var computerActions = new ActionBar { Margin = new Thickness(0, 12, 0, 0), Children = { _computerConnect, _computerView, _computerSave, _computerRefresh } };
@@ -281,10 +281,10 @@ public sealed class DeskViewPage : UserControl
         _title.Text = $"{LibraryTreeRow.DeskViewName(view)} · {name}";
         _intro.Text = view switch
         {
-            DeskView.NewConnection => F("Verbinde dich über „{0}“ mit einem PC, der dir seine Desk-ID nennt. Der andere PC wird immer gefragt, bevor du etwas siehst. „In die Bibliothek“ legt eine Desk-Verbindung an, die du später wieder öffnest.", "Connect via “{0}” to a PC that tells you its Desk ID. The other PC is always asked before you see anything. “Into the library” creates a desk connection that you can open again later.", name),
-            DeskView.Queue => F("Die PCs, die auf „{0}“ auf Hilfe warten (QuickDesk, „Diesen PC freigeben“) und die du sehen darfst. Verbinden fragt den anderen PC; „Ansehen“ nur, wo der PC das kann.", "The PCs waiting for help on “{0}” (QuickDesk, “Share this PC”) that you may see. Connect asks the other PC; “View” only where the PC can do it.", name),
-            DeskView.Computers => F("Deine Computer auf „{0}“: installierte Geräte (Unbeaufsichtigter Zugriff) und gespeicherte Computer – dieselbe Liste wie „Meine Computer“ im Browser.", "Your computers on “{0}”: installed devices (unattended access) and saved computers – the same list as “My computers” in the browser.", name),
-            _ => F("Eine Einladung ist ein Code für QuickDesk: wer ihn eingibt (oder QuickDesk mit dem Link lädt), landet in deiner Warteschlange auf „{0}“. Sie gilt sieben Tage.", "An invitation is a code for QuickDesk: whoever enters it (or loads QuickDesk with the link) lands in your waiting queue on “{0}”. It is valid for seven days.", name),
+            DeskView.NewConnection => F("Verbinde dich über „{0}“ mit der Desk-ID eines anderen PCs.", "Connect through “{0}” with another PC’s Desk ID.", name),
+            DeskView.Queue => F("Die PCs, die auf „{0}“ auf Hilfe warten.", "The PCs waiting for help on “{0}”.", name),
+            DeskView.Computers => F("Deine Computer auf „{0}“.", "Your computers on “{0}”.", name),
+            _ => F("Wer den Code in QuickDesk eingibt, landet in deiner Warteschlange auf „{0}“. Er gilt sieben Tage.", "Whoever enters the code in QuickDesk appears in your queue on “{0}”. It is valid for seven days.", name),
         };
 
         if (_source is not { HasDesk: true })
@@ -320,7 +320,7 @@ public sealed class DeskViewPage : UserControl
                 _note.Text = "";
                 _invitesNote.Text = ServerSources.CanListInvites(_source)
                     ? ""
-                    : T("Dieser Server zeigt nur die Einladungen, die du hier seit dem Start erstellt hast; zurücknehmen geht erst mit einem neueren Server.", "This server only shows the invitations you created here since the start; taking them back needs a newer server.");
+                    : T("Dieser Server zeigt nur Einladungen, die du seit dem Start erstellt hast.", "This server only shows invitations you created since the start.");
                 _invitesNote.IsVisible = _invitesNote.Text.Length > 0;
                 _invites.SetItems([], invite => invite.Code);
                 _body.Content = _invitesPanel;
