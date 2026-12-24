@@ -175,8 +175,8 @@ public sealed class MatgateConnectionForm : UserControl
         // Own or shared: only when there is a choice, only for a new one.
         var user = library?.User;
         _sharedRow.IsVisible = _existing is null && user is { CanCreatePrivate: true, CanCreateShared: true };
-        var (protocolName, icon) = Protocols.Of(draft.Protocol);
-        _layout.SetHead(icon, _existing?.Name ?? T("Neue Verbindung auf dem MatGate-Server", "New connection on the MatGate server"),
+        var protocolName = Protocols.NameOf(draft.Protocol);
+        _layout.SetHead(new KindSign(draft.Protocol, 52), _existing?.Name ?? T("Neue Verbindung auf dem MatGate-Server", "New connection on the MatGate server"),
             _existing is null ? F("In „{0}“", "In “{0}”", account?.Name) : F("{0} · {1} · in „{2}“", "{0} · {1} · in “{2}”", protocolName, draft.Host, account?.Name));
         _layout.Delete.IsVisible = _existing?.CanDelete == true;
         _layout.Save.IsEnabled = _existing?.CanEdit ?? user?.CanCreate == true;
@@ -193,6 +193,7 @@ public sealed class MatgateConnectionForm : UserControl
     private void ApplyProtocol()
     {
         var protocol = (ConnectionProtocol)Math.Max(0, _protocol.SelectedIndex);
+        _layout.Sign = new KindSign(protocol, 52);
         // A new connection: a remote desktop answers with a certificate of its own, everything else is checked - until the person sets the switch.
         if (_existing is null && !_certificateChosen)
         {

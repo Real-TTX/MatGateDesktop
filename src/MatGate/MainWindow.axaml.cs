@@ -537,7 +537,7 @@ public partial class MainWindow : MatWindow
             Spacing = 8,
             Children =
             {
-                new MatIcon { Icon = Protocols.Of(view.Connection.Protocol).Icon, Size = 16, VerticalAlignment = VerticalAlignment.Center },
+                new KindSign(view.Connection.Protocol, 18),
                 new TextBlock { Text = view.Connection.Name, MaxWidth = 200, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center },
                 direction,
                 dot,
@@ -714,7 +714,7 @@ public partial class MainWindow : MatWindow
         }
 
         SessionText.Text = open.Count == 1 ? $"{open[0].Connection.Name} · {open[0].StateText}" : F("{0} Sitzungen offen", "{0} sessions open", open.Count);
-        SessionIcon.Icon = open.Count == 1 ? Protocols.Of(open[0].Connection.Protocol).Icon : "layers";
+        SessionSign.Content = open.Count == 1 ? new KindSign(open[0].Connection.Protocol, 18) : new MatIcon { Icon = "layers", Size = 16 };
         ToolTip.SetTip(SessionStatus, string.Join("\n", open.Select(view => $"{view.Connection.Name} – {view.StateText}")));
     }
 

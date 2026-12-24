@@ -340,8 +340,8 @@ public sealed class ConnectionForm : UserControl
         _notes.Text = connection.Notes;
         _tags.Text = connection.Tags;
 
-        var (protocolName, icon) = Protocols.Of(connection.Protocol);
-        _layout.SetHead(icon, _existing?.Name ?? T("Neue Verbindung", "New connection"),
+        var protocolName = Protocols.NameOf(connection.Protocol);
+        _layout.SetHead(new KindSign(connection.Protocol, 52), _existing?.Name ?? T("Neue Verbindung", "New connection"),
             _existing is null ? T("Remote Desktop, VNC, SSH, Dateien, Website, Datenbank oder Desk (Fernwartung)", "Remote Desktop, VNC, SSH, files, website, database or Desk (remote support)") : $"{protocolName} · {Protocols.Address(connection)}");
         _layout.Delete.IsVisible = _existing is not null;
         _layout.Save.IsEnabled = _layout.Delete.IsEnabled = !locked;
@@ -417,6 +417,7 @@ public sealed class ConnectionForm : UserControl
     private void ApplyProtocol()
     {
         var protocol = (ConnectionProtocol)Math.Max(0, _protocol.SelectedIndex);
+        _layout.Sign = new KindSign(protocol, 52);
         var usesCredential = _credential.SelectedIndex > 0;
         // A new connection: a remote desktop answers with a certificate of its own, everything else is checked - until the person sets the switch.
         if (_existing is null && !_certificateChosen)
