@@ -90,16 +90,13 @@ public static class ConnectionCards
 {
     private const double WideRow = 720;
 
-    /// <summary>The tile with the icon of a protocol.</summary>
-    public static Border ProtocolTile(ConnectionProtocol protocol, double size, double iconSize) => Ui.IconTile(Protocols.Of(protocol).Icon, size, iconSize);
-
     /// <summary>One line: name and address, kind, folder, last use, the star and <paramref name="end"/> (a button).</summary>
     public static Control Row(RemoteConnection connection, Action<string> showError, Control? end = null)
     {
         var folder = Column(LibraryService.FolderPath(connection.FolderId), 150);
         var used = Column(connection.LastUsed is { } at ? Formats.When(at) : "", 120);
         var row = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto,Auto,Auto,Auto,Auto"), MinHeight = 36 };
-        row.Children.Add(ProtocolTile(connection.Protocol, 32, 17));
+        row.Children.Add(new KindSign(connection.Protocol, 32));
         row.Children.Add(Ui.Cell(NameAndAddress(connection, true), 0, 1));
         row.Children.Add(Ui.Cell(new Border { Width = 96, Child = Badge(connection) }, 0, 2));
         row.Children.Add(Ui.Cell(folder, 0, 3));
@@ -133,7 +130,7 @@ public static class ConnectionCards
         foot.Children.Add(state);
 
         var head = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto") };
-        head.Children.Add(ProtocolTile(connection.Protocol, 40, 20));
+        head.Children.Add(new KindSign(connection.Protocol, 40));
         head.Children.Add(Ui.Cell(NameAndAddress(connection, false), 0, 1));
         var star = Star(connection, showError);
         star.VerticalAlignment = VerticalAlignment.Top;
@@ -160,7 +157,7 @@ public static class ConnectionCards
 
     private static Border Badge(RemoteConnection connection)
     {
-        var badge = new Border { Child = new TextBlock { Text = Protocols.Of(connection.Protocol).Name }, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center }.Themed("MatBadge.Soft");
+        var badge = new Border { Child = new TextBlock { Text = Protocols.NameOf(connection.Protocol) }, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center }.Themed("MatBadge.Soft");
         if (connection.Via == ConnectVia.Matgate)
         {
             ToolTip.SetTip(badge, T("über MatGate-Server", "via MatGate server"));

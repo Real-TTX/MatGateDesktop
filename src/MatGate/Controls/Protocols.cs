@@ -2,7 +2,7 @@ using MatGate.Core.Models;
 
 namespace MatGate.Controls;
 
-/// <summary>How a protocol looks in the UI: its name and icon (one place for lists, forms, tray and session windows).</summary>
+/// <summary>How a protocol looks in the UI: its name (one place for lists, forms, tray and session windows); its sign is <see cref="KindSign"/>.</summary>
 public static class Protocols
 {
     /// <summary>The choices of the form, in the order of <see cref="ConnectionProtocol"/>.</summary>
@@ -18,20 +18,20 @@ public static class Protocols
     /// <summary>The choices for a connection IN a Matgate: those of <see cref="Names"/> that Matgate keeps (a Desk connection is MatGate's own).</summary>
     public static IReadOnlyList<string> MatgateNames => [.. Names.Take((int)ConnectionProtocol.Desk)];
 
-    public static (string Name, string Icon) Of(ConnectionProtocol protocol) => protocol switch
+    public static string NameOf(ConnectionProtocol protocol) => protocol switch
     {
-        ConnectionProtocol.Vnc => ("VNC", "tv"),
-        ConnectionProtocol.Ssh => ("SSH", "terminal"),
-        ConnectionProtocol.Sftp => ("SFTP", "folder"),
-        ConnectionProtocol.Ftp => ("FTP", "folder"),
-        ConnectionProtocol.Smb => ("SMB", "hard-drive"),
-        ConnectionProtocol.WebDav => ("WebDAV", "cloud"),
-        ConnectionProtocol.Web => ("Website", "globe"),
-        ConnectionProtocol.MsSql => ("SQL Server", "database"),
-        ConnectionProtocol.MySql => ("MySQL", "database"),
-        ConnectionProtocol.Postgres => ("PostgreSQL", "database"),
-        ConnectionProtocol.Desk => ("Desk", "share"),
-        _ => ("RDP", "monitor"),
+        ConnectionProtocol.Vnc => "VNC",
+        ConnectionProtocol.Ssh => "SSH",
+        ConnectionProtocol.Sftp => "SFTP",
+        ConnectionProtocol.Ftp => "FTP",
+        ConnectionProtocol.Smb => "SMB",
+        ConnectionProtocol.WebDav => "WebDAV",
+        ConnectionProtocol.Web => "Website",
+        ConnectionProtocol.MsSql => "SQL Server",
+        ConnectionProtocol.MySql => "MySQL",
+        ConnectionProtocol.Postgres => "PostgreSQL",
+        ConnectionProtocol.Desk => "Desk",
+        _ => "RDP",
     };
 
     /// <summary>"server.example.com" or "server.example.com:3390" (the port only when it is not the protocol's own).</summary>

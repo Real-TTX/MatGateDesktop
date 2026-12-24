@@ -25,7 +25,7 @@ public sealed class SessionWindow : Window
     internal SessionWindow(SessionView view)
     {
         View = view;
-        var (protocol, _) = Protocols.Of(view.Connection.Protocol);
+        var protocol = Protocols.NameOf(view.Connection.Protocol);
         Title = TitleOf(view, protocol);
         EventHandler retitle = (_, _) => Ui.Post(() => Title = TitleOf(view, protocol));
         view.StateChanged += retitle;

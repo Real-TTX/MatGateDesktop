@@ -216,8 +216,8 @@ public sealed class CredentialForm : UserControl
 
         foreach (var connection in connections)
         {
-            var (protocol, icon) = Protocols.Of(connection.Protocol);
-            var open = new Button { Content = new IconLabel { Icon = icon, Text = $"{connection.Name} · {protocol} · {Protocols.Address(connection)}" } }.Themed("MatButton.Ghost");
+            var line = new TextBlock { Text = $"{connection.Name} · {Protocols.NameOf(connection.Protocol)} · {Protocols.Address(connection)}", VerticalAlignment = VerticalAlignment.Center };
+            var open = new Button { Content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { new KindSign(connection.Protocol, 18), line } } }.Themed("MatButton.Ghost");
             var connectionId = connection.Id;
             open.Click += (_, _) => Ui.MainOf(this)?.ShowConnectionForm(connectionId);
             _usage.Children.Add(open);

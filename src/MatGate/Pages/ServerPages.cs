@@ -264,7 +264,7 @@ public sealed class ServerForm : UserControl
 
         _connections
             .AddColumn("Name", "2*", item => DataTable<MatgateConnectionItem>.TextCell(item.Name, isStrong: true))
-            .AddColumn(T("Protokoll", "Protocol"), "110", item => DataTable<MatgateConnectionItem>.TextCell(item.ProtocolKind is { } kind ? Protocols.Of(kind).Name : item.Protocol))
+            .AddColumn(T("Protokoll", "Protocol"), "110", item => DataTable<MatgateConnectionItem>.TextCell(item.ProtocolKind is { } kind ? Protocols.NameOf(kind) : item.Protocol))
             .AddColumn(T("Adresse", "Address"), "2*", item => DataTable<MatgateConnectionItem>.TextCell(item.Port > 0 ? $"{item.Host}:{item.Port}" : item.Host))
             .AddColumn(T("Ordner", "Folder"), "1.5*", item => DataTable<MatgateConnectionItem>.TextCell(item.Folder.Length > 0 ? item.Folder.Replace("/", " › ") : "–", "Mat.TextMuted"))
             .AddColumn(T("Recht", "Access"), "110", item => DataTable<MatgateConnectionItem>.TextCell(LevelName(item.Level), "Mat.TextMuted"))

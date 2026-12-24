@@ -603,11 +603,10 @@ public sealed class ConnectionTree : UserControl
             { IsAddServer: true } => "plus",
             { IsLibraryRoot: true } => "list",
             { IsFolder: true } => row.IsExpanded ? "folder-open" : "folder",
-            { Connection: { } own } => Protocols.Of(own.Protocol).Icon,
-            { MatgateItem.ProtocolKind: { } protocol } => Protocols.Of(protocol).Icon,
             _ => "monitor",
         };
-        grid.Children.Add(Ui.Cell(new MatIcon { Icon = icon, Size = 16, Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center }, 0, 2));
+        Control sign = (row.Connection?.Protocol ?? row.MatgateItem?.ProtocolKind) is { } kind ? new KindSign(kind, 18) : new MatIcon { Icon = icon, Size = 16, Margin = new Thickness(1, 0) };
+        grid.Children.Add(Ui.Cell(new Border { Child = sign, Margin = new Thickness(0, 0, 7, 0), VerticalAlignment = VerticalAlignment.Center }, 0, 2));
         var name = new TextBlock { Text = row.Name, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
         if (row.IsAddServer || row.Source is { IsSignedIn: false })
         {
