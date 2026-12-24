@@ -32,7 +32,7 @@ program); closing the main window then ends MatGate – with connected sessions 
   - `tests/MatGate.Tests` (no UI): library with every check and policy, vault, import/export (.thixgate.json, .rdp), engine targets,
     SSH arguments, the sync of two computers against `FakeCloud`, Matgate (`MatgateTests`: sign-in with PKCE against a fake, library + ETag, take-over, relay, writing back, the session on Matgate over a WebSocket pair), setup/autostart/updates (`PlatformTests`).
   - `tests/MatGate.UiTests`: the UI headless (every page light/dark, the forms, toolbar, tray, snapshot, key map, the clipboard of a session against a stand-in engine (UiTests.Clipboard: a copy without a focus change, sent again after "clipfailed", text before a picture, Cmd as Ctrl, the terminal, the website tab's Edit keys), the copies of MatDesktop
-    and of MatCloud's contract unchanged, no window writes a colour of its own; `MATGATE_SCREENSHOTS=<folder>` keeps screenshots).
+    and of MatCloud's contract unchanged, no window writes a colour of its own (but KindSign); `MATGATE_SCREENSHOTS=<folder>` keeps screenshots).
   - `SessionEndToEndTests` (opt-in): real sessions against Matgate's test desktop (`external/Matgate/tests/desktop`: xrdp 3389, FreeRDP
     shadow with NLA 3390, TigerVNC 5901). `docker build -t matgate-e2e-desktop external/Matgate/tests/desktop`,
     `docker run -d -p 13389:3389 -p 13390:3390 -p 15901:5901 matgate-e2e-desktop`, then `MATGATE_E2E_DESKTOP=127.0.0.1`,
@@ -156,7 +156,7 @@ src/MatGate            (Avalonia app)
                         always shows all; tests: \`SessionHub.MonitorsForTests\`, UiTests.Monitors, against xrdp \`Rdp_session_goes_over_two_monitors_and_back_while_it_runs\`), KeyMap (PhysicalKey → scancode for RDP, keysym for VNC), CommandKeys (a Mac in a Windows session, RDP only: Cmd+C/V/X/A/Z/Y are Ctrl+… there, Shift stays; Cmd alone a tap of the Windows key, Cmd+any other key Win+…; the Windows key goes down only once it is meant), SessionLauncher, NullScreenHost
   Controls/             ONE code base per control: LibraryNav (the menu) + ConnectionTree (the library as folders and connections, LibraryService.Tree),
                         ListLayout<T> (THE list page), EditLayout (THE create/update page), ListToolbar,
-                        Pager, ActionBar, FormFields, FormErrors, InfoBar, IconLabel, StatePill/EmptyState, DataTable, Formats, Protocols
+                        Pager, ActionBar, FormFields, FormErrors, InfoBar, IconLabel, KindSign (the coloured sign of a kind of connection), StatePill/EmptyState, DataTable, Formats, Protocols
   Dialogs/ Setup/ Tray/ ConfirmDialog, PromptDialog, SignInDialog, PasswordDialog (the session password of another computer, Desk), ProblemReportDialog; MatGateSetup (Windows); TrayIcon (favourites + recent to connect)
 tests/MatGate.Tests    core, sync, platform
 tests/MatGate.UiTests  the UI headless, the end-to-end sessions (opt-in)
@@ -184,6 +184,8 @@ tests/MatGate.UiTests  the UI headless, the end-to-end sessions (opt-in)
   hide what does not apply (domain only for RDP, key file only for SSH, display tab not for SSH); tabs for areas of one item; cards keep
   their distance; About from the version bottom left; the menu IS the library as a tree (LibraryNav; MatNav is not used); an ActionBar that does not fit shows
   the icons of its buttons (after the first) before it wraps. Colours only from MatDesktop's theme; MatGate's accent is `#0A7D57` (the colour of its icon, Matthix.Apps docs/ICONS.md).
+  The one exception: the sign of a kind of connection (`Controls/KindSign`: RDP blue, SSH violet, VNC magenta, SFTP orange …) has the symbol and the colour it has on MatGate's
+  page (matgate.css `--proto-…`, HtmlViews.Icon) and in the app for iPhone (ProtocolSign) - the owner's wish, 24.12.2026. A change there is made in all three.
 - **Platforms:** one code base; differences behind `OperatingSystem.IsWindows()/IsMacOS()`. macOS cannot be checked from Windows: CI
   builds and tests it.
 - Edit text files with the editor tools (UTF-8): Windows PowerShell 5.1 `Get-Content`/`Set-Content` double-encode umlauts.

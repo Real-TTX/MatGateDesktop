@@ -184,7 +184,7 @@ public sealed class HomePage : UserControl
         var name = Ui.Text(view.Connection.Name, weight: Avalonia.Media.FontWeight.SemiBold);
         name.TextTrimming = Avalonia.Media.TextTrimming.CharacterEllipsis;
         var row = new DockPanel();
-        row.Children.Add(Ui.Docked(ConnectionCards.ProtocolTile(view.Connection.Protocol, 36, 18), Dock.Left));
+        row.Children.Add(Ui.Docked(new KindSign(view.Connection.Protocol, 36), Dock.Left));
         row.Children.Add(new StackPanel { Margin = new Thickness(12, 0), Spacing = 1, VerticalAlignment = VerticalAlignment.Center, Children = { name, Ui.Text(view.StateText, "MatText.Muted") } });
         var card = new Button { Content = row }.Themed("MatGate.Card");
         AutomationProperties.SetName(card, F("Sitzung {0} zeigen", "Show session {0}", view.Connection.Name));

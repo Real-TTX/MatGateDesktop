@@ -395,14 +395,16 @@ public sealed partial class UiTests
     [Fact]
     public void No_window_writes_a_colour_of_its_own()
     {
-        // DESK-02: every colour comes from MatDesktop's theme; the one value MatGate gives is its accent (App.Accent). The picture of a
-        // session is the remote desktop's own: its black background is the only exception.
+        // DESK-02: every colour comes from MatDesktop's theme; the one value MatGate gives is its accent (App.Accent). Two exceptions: the picture
+        // of a session is the remote desktop's own (its black background), and the signs of the kinds of connections (Controls/KindSign.cs) have the
+        // colours they have on MatGate's page and in the app for iPhone - the owner wants to tell them apart by colour (24.12.2026). Never take them out for this rule.
         var source = Path.Combine(Repository.Root, "src", "MatGate");
         var files = Directory.EnumerateFiles(source, "*.*", SearchOption.AllDirectories)
             .Where(file => file.EndsWith(".cs", StringComparison.Ordinal) || file.EndsWith(".axaml", StringComparison.Ordinal))
             .Where(file => !file.Contains($"{Path.DirectorySeparatorChar}MatDesktop{Path.DirectorySeparatorChar}", StringComparison.Ordinal)
                            && !file.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal)
-                           && !file.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.Ordinal));
+                           && !file.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.Ordinal)
+                           && Path.GetFileName(file) != "KindSign.cs");
         var literal = new System.Text.RegularExpressions.Regex(@"#[0-9A-Fa-f]{6}\b|#[0-9A-Fa-f]{8}\b|\bColor\.(Parse|FromRgb|FromArgb)|\bColors\.\w+|\bBrushes\.\w+");
         var findings = files
             .SelectMany(file => File.ReadAllLines(file).Select((line, index) => (file, line, index)))
@@ -412,6 +414,19 @@ public sealed partial class UiTests
             .Select(item => $"{Path.GetRelativePath(source, item.file)}:{item.index + 1}: {item.line.Trim()}")
             .ToList();
         Assert.Empty(findings);
+    }
+
+    [Fact]
+    public void Every_kind_of_connection_has_a_colour_of_its_own()
+    {
+        var kinds = Enum.GetValues<ConnectionProtocol>();
+        foreach (var isDark in new[] { false, true })
+        {
+            Assert.Equal(kinds.Length, kinds.Select(kind => KindSign.ColourOf(kind, isDark)).Distinct().Count());
+        }
+
+        // the three databases share a symbol: letters tell them apart
+        Assert.Equal(["MS", "My", "PG"], kinds.Select(KindSign.TagOf).OfType<string>());
     }
 
     [Fact]

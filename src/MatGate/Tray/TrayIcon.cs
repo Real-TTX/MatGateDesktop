@@ -120,7 +120,7 @@ internal sealed class TrayIcon : IDisposable
         foreach (var connection in entries)
         {
             var id = connection.Id;
-            var (protocol, _) = Protocols.Of(connection.Protocol);
+            var protocol = Protocols.NameOf(connection.Protocol);
             _menu.AddOwn($"   {MenuName(connection.Name)} ({protocol})", () => _ = ConnectAsync(id));
         }
 

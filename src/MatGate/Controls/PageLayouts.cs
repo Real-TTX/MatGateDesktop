@@ -220,9 +220,22 @@ public sealed class EditLayout : UserControl
     {
         var tile = Ui.IconTile(icon, 52, 26);
         tile.CornerRadius = new CornerRadius(14);
-        _tile.Content = tile;
+        SetHead(tile, title, subtitle);
+    }
+
+    /// <summary>Head of the page with a sign of its own (the kind of a connection).</summary>
+    public void SetHead(Control sign, string title, string subtitle)
+    {
+        Sign = sign;
         _title.Text = title;
         _subtitle.Text = subtitle;
+    }
+
+    /// <summary>The sign in the head: a form changes it with the kind that is chosen.</summary>
+    public Control? Sign
+    {
+        get => _tile.Content as Control;
+        set => _tile.Content = value;
     }
 
     /// <summary>A tab with a scrolling column of fields.</summary>
