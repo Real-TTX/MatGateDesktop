@@ -415,8 +415,56 @@ public static class MatgateService
         }
 
         Log.Info($"Matgate {accountId}: connection {saved.Id} {(matgateConnectionId is null ? "created" : "changed")}.");
+        if (seen is not null)
+        {
+            UpdateTakenOver(accountId, seen, saved);
+        }
+
         await RefreshQuietlyAsync(accountId, cancellationToken);
         return saved;
+    }
+
+    // A connection taken over from it follows the change made here: "Verbinden" in the lists opens that one. Only fields that were still the server's - what
+    // the person changed in the own library stays.
+    private static void UpdateTakenOver(Guid accountId, MatgateConnectionItem seen, MatgateConnectionItem saved)
+    {
+        if (seen.ProtocolKind is null || saved.ProtocolKind is null)
+        {
+            return;
+        }
+
+        try
+        {
+            var (before, now) = (AsConnection(accountId, seen), AsConnection(accountId, saved));
+            static T Follow<T>(T own, T before, T now) => Equals(own, before) ? now : own;
+            foreach (var own in LibraryService.Connections().Where(connection => connection.MatgateAccountId == accountId && connection.MatgateConnectionId == saved.Id).ToList())
+            {
+                var followed = own with
+                {
+                    Name = Follow(own.Name, before.Name, now.Name),
+                    Host = Follow(own.Host, before.Host, now.Host),
+                    Port = Follow(own.Port, before.Port, now.Port),
+                    UserName = Follow(own.UserName, before.UserName, now.UserName),
+                    Domain = Follow(own.Domain, before.Domain, now.Domain),
+                    Notes = Follow(own.Notes, before.Notes, now.Notes),
+                    IgnoreCertificate = Follow(own.IgnoreCertificate, before.IgnoreCertificate, now.IgnoreCertificate),
+                    KeyboardLayout = Follow(own.KeyboardLayout, before.KeyboardLayout, now.KeyboardLayout),
+                    Url = Follow(own.Url, before.Url, now.Url),
+                    RootPath = Follow(own.RootPath, before.RootPath, now.RootPath),
+                    Database = Follow(own.Database, before.Database, now.Database),
+                    // With credentials of its own it goes on signing in from here.
+                    SessionOnMatgate = own.CredentialId is null ? Follow(own.SessionOnMatgate, before.SessionOnMatgate, now.SessionOnMatgate) : own.SessionOnMatgate,
+                };
+                if (followed != own)
+                {
+                    LibraryService.SaveConnection(followed);
+                }
+            }
+        }
+        catch (BusinessException exception)
+        {
+            Log.Warning($"Matgate {accountId}: the connection taken over from {saved.Id} was not changed: {exception.Message}"); // it is saved on the server all the same
+        }
     }
 
     /// <summary>Deletes a connection in the account's Matgate ("Verwalten" on it), then reads the library again.</summary>

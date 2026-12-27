@@ -6,6 +6,7 @@ using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.LogicalTree;
 using Avalonia.VisualTree;
 using MatGate.Controls;
 using MatGate.Core.Business;
@@ -29,6 +30,9 @@ public sealed partial class UiTests
 
         /// <summary>The next change is refused with this ("error", "field").</summary>
         public (string Error, string? Field)? Refuse { get; set; }
+
+        /// <summary>The answers to changes wait for this (a slow server).</summary>
+        public TaskCompletionSource? Hold { get; set; }
 
         /// <summary>The sample account gets a token: it can talk to this server.</summary>
         public static SampleServer SignIn()
@@ -60,6 +64,11 @@ public sealed partial class UiTests
 
             var body = request.Content is null ? "" : await request.Content.ReadAsStringAsync(cancellationToken);
             Writes.Add((request.Method, path, body));
+            if (Hold is { } hold)
+            {
+                await hold.Task;
+            }
+
             if (Refuse is { } refused)
             {
                 Refuse = null;
@@ -354,6 +363,184 @@ public sealed partial class UiTests
         own.ProtocolChoice.SelectedIndex = (int)ConnectionProtocol.Desk;
         Settle(window);
         Assert.False(own.Storage.Field.IsVisible);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void A_slow_save_leaves_the_form_alone_that_shows_another_connection_meanwhile()
+    {
+        using var data = new TestData();
+        SampleData.Create();
+        var server = SampleServer.SignIn();
+        var opened = new List<RemoteConnection>();
+        SessionLauncher.OpenForTests = opened.Add;
+        try
+        {
+            var window = Open();
+            window.ShowServerConnections(SampleData.MatgateAccountId, "Rechenzentrum");
+            var form = window.MatgateConnectionForm;
+            var connect = form.Layout.Extra.Children.OfType<Button>().Single();
+
+            // Saves Git, and types into the SQL server before the answer comes.
+            void SaveThenGoOn(Button button, string name)
+            {
+                window.ShowMatgateConnectionForm(SampleData.MatgateAccountId, SampleData.MatgateGitId);
+                Settle(window);
+                server.Hold = new TaskCompletionSource();
+                var writes = server.Writes.Count;
+                form.NameBox.Text = name;
+                Click(button);
+                WaitUntil(() => server.Writes.Count > writes, window);
+                window.ShowMatgateConnectionForm(SampleData.MatgateAccountId, SampleData.MatgateSqlId);
+                Settle(window);
+                Assert.True(form.Layout.Save.IsEnabled && form.Layout.Back.IsEnabled && form.Layout.Delete.IsEnabled && connect.IsEnabled);
+                form.HostBox.Text = "sql99.rz.local";
+                form.PasswordBox.Text = "geheim";
+                server.Hold.SetResult();
+                server.Hold = null;
+                WaitUntil(() => form.Layout.Message.IsVisible, window);
+                Settle(window);
+                Assert.Same(form, window.CurrentPage);
+                Assert.Equal(("SQL-Server", "sql99.rz.local", "geheim"), (form.NameBox.Text, form.HostBox.Text, form.PasswordBox.Text));
+                Assert.True(form.Layout.Save.IsEnabled && form.Layout.Back.IsEnabled && form.Layout.Delete.IsEnabled && connect.IsEnabled);
+            }
+
+            SaveThenGoOn(form.Layout.Save, "Git 2");
+            Assert.Equal("„Git 2“ wurde auf dem MatGate-Server gespeichert.", form.Layout.Message.Text);
+            SaveThenGoOn(connect, "Git 3");
+            Assert.Equal("„Git 3“ wurde auf dem MatGate-Server gespeichert.", form.Layout.Message.Text);
+            Assert.Empty(opened);
+
+            // Refused: said with the name of its connection, not at a field of the other one.
+            server.Refuse = ("too_long", "name");
+            SaveThenGoOn(form.Layout.Save, "Git 4");
+            Assert.Equal("„Git 3“ wurde nicht gespeichert: Name – Das ist zu lang.", form.Layout.Message.Text);
+            Assert.Null(form.Layout.Fields.Find(nameof(MatgateConnectionDraft.Name))!.Error);
+            window.Close();
+        }
+        finally
+        {
+            SessionLauncher.OpenForTests = null;
+        }
+    }
+
+    [AvaloniaFact]
+    public void A_save_that_fails_after_the_form_was_left_is_told_on_the_page_shown_now()
+    {
+        using var data = new TestData();
+        SampleData.Create();
+        var server = SampleServer.SignIn();
+        var window = Open();
+        var form = window.MatgateConnectionForm;
+
+        void SaveThenLeave(Action leave)
+        {
+            window.ShowMatgateConnectionForm(SampleData.MatgateAccountId, SampleData.MatgateGitId);
+            Settle(window);
+            server.Hold = new TaskCompletionSource();
+            server.Refuse = ("invalid", "password");
+            var writes = server.Writes.Count;
+            form.PasswordBox.Text = "geheim-4711";
+            Click(form.Layout.Save);
+            WaitUntil(() => server.Writes.Count > writes, window);
+            leave();
+            Settle(window);
+            Assert.Equal("", form.PasswordBox.Text);
+            server.Hold.SetResult();
+            server.Hold = null;
+        }
+
+        const string Told = "„Git“ wurde nicht gespeichert: Passwort – Das ist ungültig.";
+        SaveThenLeave(() => window.ShowHome());
+        WaitUntil(() => window.HomePage.Message.IsVisible, window);
+        Assert.Equal(Told, window.HomePage.Message.Text);
+
+        // A page without a place for it: a notification.
+        var toasts = (List<MatDesktop.MatNotification>)typeof(MatDesktop.MatNotification).GetField("Open", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!.GetValue(null)!;
+        SaveThenLeave(() => window.ShowSettings());
+        WaitUntil(() => toasts.Count > 0, window);
+        Assert.Equal(Told, toasts[^1].BodyText.Text);
+        toasts[^1].Close();
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void Connecting_from_the_form_opens_what_was_saved_and_the_table_of_the_server_shows_it()
+    {
+        using var data = new TestData();
+        SampleData.Create();
+        var server = SampleServer.SignIn();
+        var own = MatgateService.TakeOver(SampleData.MatgateAccountId, SampleData.MatgateGitId);
+        LibraryService.SaveConnection(own with { Host = "anders.lab" }); // changed here: it no longer follows
+        var opened = new List<RemoteConnection>();
+        SessionLauncher.OpenForTests = opened.Add;
+        try
+        {
+            var window = Open();
+            window.ShowServerForm(ServerSources.All().Single(source => source.Matgate?.Id == SampleData.MatgateAccountId).Id);
+            window.ServerForm.Layout.Tabs.SelectedIndex = 1;
+            Settle(window);
+            var form = window.MatgateConnectionForm;
+            window.ShowMatgateConnectionForm(SampleData.MatgateAccountId, SampleData.MatgateGitId);
+            Settle(window);
+            form.HostBox.Text = "git2.rz.local";
+            Click(form.Layout.Extra.Children.OfType<Button>().Single());
+            WaitUntil(() => opened.Count == 1, window);
+            Assert.Equal("git2.rz.local", opened[0].Host);
+            Assert.Equal("anders.lab", LibraryService.FindConnection(own.Id)!.Host);
+
+            Click(form.Layout.Back);
+            Settle(window);
+            Assert.Same(window.ServerForm, window.CurrentPage);
+            Assert.Contains(window.ServerForm.Connections.List.Items.OfType<MatgateConnectionItem>(), item => item.Host == "git2.rz.local");
+            window.Close();
+        }
+        finally
+        {
+            SessionLauncher.OpenForTests = null;
+        }
+    }
+
+    [AvaloniaFact]
+    public void Another_server_does_not_leave_a_new_connection_shared()
+    {
+        using var data = new TestData();
+        SampleData.Create();
+        SampleServer.SignIn();
+        var library = MatgateService.Library(SampleData.MatgateAccountId)!;
+        MatgateStore.Write(SampleData.MatgateAccountId, library with { User = library.User with { CanCreatePrivate = false, CanCreateShared = true } });
+        var other = Guid.NewGuid();
+        SettingsService.UpdateMatgateAccounts(accounts => [.. accounts, accounts.Single(account => account.Id == SampleData.MatgateAccountId) with { Id = other, Name = "Labor", ServerUrl = "https://labor.example.com" }]);
+        MatgateStore.Write(other, library with { User = library.User with { CanCreatePrivate = true, CanCreateShared = true } });
+
+        var window = Open();
+        window.ShowMatgateConnectionForm(SampleData.MatgateAccountId, null);
+        Settle(window);
+        var form = window.MatgateConnectionForm;
+        var shared = form.SharedRow.GetLogicalDescendants().OfType<ToggleSwitch>().Single();
+        Assert.False(form.SharedRow.IsVisible);
+        Assert.True(shared.IsChecked);
+        var choices = form.Storage.Choice.Items.OfType<string>().ToList();
+        void Choose(string name)
+        {
+            form.Storage.Choice.SelectedIndex = choices.FindIndex(choice => choice.Contains(name, StringComparison.Ordinal));
+            Settle(window);
+        }
+
+        Choose("Labor");
+        Assert.True(form.SharedRow.IsVisible);
+        Assert.False(shared.IsChecked);
+
+        // What the person sets there comes back with that server.
+        shared.IsChecked = true;
+        Choose("Büro");
+        Choose("Labor");
+        Assert.True(shared.IsChecked);
+        shared.IsChecked = false;
+        Choose("Büro");
+        Assert.True(shared.IsChecked);
+        Choose("Labor");
+        Assert.False(shared.IsChecked);
         window.Close();
     }
 

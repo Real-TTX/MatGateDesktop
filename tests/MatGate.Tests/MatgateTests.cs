@@ -111,6 +111,7 @@ public sealed class MatgateTests
                     Name = Text("name", before.Name), Protocol = Text("protocol", before.Protocol), Host = Text("host", before.Host), Folder = Text("folder", before.Folder),
                     UserName = Text("userName", before.UserName), Notes = Text("notes", before.Notes),
                     HasPassword = Secret("password", before.HasPassword), HasPrivateKey = Secret("privateKey", before.HasPrivateKey),
+                    HasStoredLogin = Secret("password", before.HasPassword) || Secret("privateKey", before.HasPrivateKey) || before.UsesCredential,
                     IsPrivate = body.TryGetProperty("shared", out var shared) ? shared.ValueKind == JsonValueKind.False : before.IsPrivate,
                 };
                 Library = Library with { Revision = Library.Revision + "+", Connections = [.. Library.Connections.Where(existing => existing.Id != id), item] };
@@ -458,6 +459,27 @@ public sealed class MatgateTests
         await MatgateService.SaveConnectionAsync(account, seen.Id, MatgateConnectionDraft.Of(seen) with { Port = 2222 }, seen);
         await MatgateService.SaveConnectionAsync(account, seen.Id, MatgateConnectionDraft.Of(seen) with { Port = 0, Folder = "", Notes = "" }, seen with { Port = 2222, Folder = "Labor" });
         Assert.Equal(["""{"port":2222}""", """{"port":0,"folder":"","notes":""}"""], matgate.Writes.Skip(1).Select(write => write.Body));
+    }
+
+    [Fact]
+    public async Task AConnectionTakenOverFollowsAChangeMadeHereWhereItWasNotChangedItself()
+    {
+        using var data = new TestData();
+        var (matgate, account, shell) = await SignedInAsync("0.103.0");
+        var desktop = matgate.Library.Connections[0];
+        var ownShell = MatgateService.TakeOver(account, shell.Id);
+        LibraryService.SaveConnection(ownShell with { UserName = "ich", IsFavorite = true });
+        var ownDesktop = MatgateService.TakeOver(account, desktop.Id);
+        Assert.False(ownDesktop.SessionOnMatgate);
+
+        await MatgateService.SaveConnectionAsync(account, shell.Id, MatgateConnectionDraft.Of(shell) with { Host = "neu.lab", UserName = "admin" }, shell);
+        var followed = LibraryService.FindConnection(ownShell.Id)!;
+        Assert.Equal(("neu.lab", "ich", true), (followed.Host, followed.UserName, followed.IsFavorite));
+
+        // A password on the server now: the session runs there, nobody is asked for it here.
+        await MatgateService.SaveConnectionAsync(account, desktop.Id, MatgateConnectionDraft.Of(desktop) with { Password = SecretPassword }, desktop);
+        Assert.True(LibraryService.FindConnection(ownDesktop.Id)!.SessionOnMatgate);
+        Assert.Equal(2, LibraryService.Connections().Count);
     }
 
     [Fact]

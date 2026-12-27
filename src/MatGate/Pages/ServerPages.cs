@@ -248,6 +248,7 @@ public sealed class ServerForm : UserControl
     private readonly Button _deleteInMatgate = Ui.Button("trash", T("Löschen", "Delete"), "MatButton.Danger");
     private readonly TabItem _connectionsTab;
     private ServerSource? _existing;
+    private MatgateLibrary? _shownLibrary;
 
     public ServerForm()
     {
@@ -359,6 +360,8 @@ public sealed class ServerForm : UserControl
             }
         };
         Content = _layout;
+        // The table follows the library: a connection saved in its form, deleted in the tree, or read again in the background.
+        Ui.WhileShown(this, () => SettingsService.Changed += OnSettingsChanged, () => SettingsService.Changed -= OnSettingsChanged, ShowChangedLibrary);
     }
 
     public Action<string?>? Closed { get; set; }
@@ -544,9 +547,20 @@ public sealed class ServerForm : UserControl
         return saved;
     }
 
+    private void OnSettingsChanged(object? sender, AppSettings settings) => Ui.Post(ShowChangedLibrary);
+
+    private void ShowChangedLibrary()
+    {
+        if (_existing is { } source && ServerSources.Find(source.Id) is { HasLibrary: true, Matgate: { } account } now && !ReferenceEquals(MatgateService.Library(account.Id), _shownLibrary))
+        {
+            _existing = now;
+            ShowLibrary();
+        }
+    }
+
     private void ShowLibrary()
     {
-        var library = _existing is { HasLibrary: true, Matgate: { } account } ? MatgateService.Library(account.Id) : null;
+        var library = _shownLibrary = _existing is { HasLibrary: true, Matgate: { } account } ? MatgateService.Library(account.Id) : null;
         _connections.SetItems(library?.Connections ?? [], item => item.Id);
         _connections.EmptyText = library is null ? T("Noch nicht gelesen – „Aktualisieren“ holt die Verbindungen.", "Not read yet – “Refresh” fetches the connections.") : T("Der MatGate-Server gibt dir keine Remote-Desktops oder Terminals.", "The MatGate server gives you no remote desktops or terminals.");
         _libraryState.Text = library is null

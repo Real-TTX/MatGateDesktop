@@ -236,6 +236,9 @@ public sealed class EditLayout : UserControl
 
     public string Title => _title.Text ?? "";
 
+    /// <summary>Counts <see cref="Reset"/>: a save still under way tells by it that the page shows another item meanwhile.</summary>
+    public int Opened { get; private set; }
+
     /// <summary>Head of the page.</summary>
     public void SetHead(string icon, string title, string subtitle)
     {
@@ -299,10 +302,12 @@ public sealed class EditLayout : UserControl
     }
 
     /// <summary>
-    /// <see cref="Run"/> for a save that goes over the network (Matgate): the buttons wait meanwhile; true when it went through.
+    /// <see cref="Run"/> for a save that goes over the network (Matgate): the buttons wait meanwhile; true when it went through. When the page shows
+    /// another item by then, its buttons and fields are left alone; <paramref name="failed"/> hears of every error (without it, it stands above the tabs).
     /// </summary>
-    public async Task<bool> RunAsync(Func<Task> action)
+    public async Task<bool> RunAsync(Func<Task> action, Action<BusinessException>? failed = null)
     {
+        var opened = Opened;
         Message.Hide();
         Fields.Clear();
         var buttons = new[] { Save, Delete, Back };
@@ -319,16 +324,18 @@ public sealed class EditLayout : UserControl
         }
         catch (BusinessException exception)
         {
-            if (!Fields.ShowError(exception.Field, exception.Message))
+            var isStillOpen = opened == Opened;
+            if (isStillOpen ? !Fields.ShowError(exception.Field, exception.Message) : failed is null)
             {
                 Message.Show(exception.Message, InfoSeverity.Error);
             }
 
+            failed?.Invoke(exception);
             return false;
         }
         finally
         {
-            for (var index = 0; index < buttons.Length; index++)
+            for (var index = 0; index < buttons.Length && opened == Opened; index++)
             {
                 buttons[index].IsEnabled = enabled[index];
             }
@@ -338,6 +345,8 @@ public sealed class EditLayout : UserControl
     /// <summary>The first tab again (a page loaded for another item).</summary>
     public void Reset()
     {
+        Opened++;
+        Back.IsEnabled = true; // a save of the item before may still hold it
         Message.Hide();
         Fields.Clear();
         if (Tabs.Items.Count > 0)

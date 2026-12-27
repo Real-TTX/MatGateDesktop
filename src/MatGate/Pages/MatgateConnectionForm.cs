@@ -14,7 +14,8 @@ namespace MatGate.Pages;
 /// Create / update a connection IN a Matgate (Matgate's app API writes it back; Matgate decides who may). Tabs: Allgemein (a new one: where it is
 /// kept; name, protocol, address, port, folder, own or shared) | Anmeldung (user, domain for RDP, password and - SSH, SFTP - private key: from Matgate 0.103
 /// on, only sent, never kept or shown here; with credentials of the server only their name) | Anzeige (RDP: keyboard, certificate) | Notizen. A form of an
-/// existing one opens at once with the library copy and reads the library again behind it. Buttons: Speichern, Verbinden, Zurück … Löschen (with
+/// existing one opens at once with the library copy and reads the library again behind it. A save belongs to the connection it was started for: the form may
+/// show another one, or none, when Matgate answers - then the main window tells how it went (<see cref="Reported"/>). Buttons: Speichern, Verbinden, Zurück … Löschen (with
 /// "Verwalten" in Matgate).
 /// </summary>
 public sealed class MatgateConnectionForm : UserControl
@@ -65,6 +66,7 @@ public sealed class MatgateConnectionForm : UserControl
     private readonly MatDesktop.MatFormField _databaseField;
     private readonly Control _addressRow;
     private readonly Control _sharedRow;
+    private bool _wantsShared;
     private readonly MatDesktop.MatFormField _domainField;
     private readonly TabItem _displayTab;
     private Guid _accountId;
@@ -149,9 +151,10 @@ public sealed class MatgateConnectionForm : UserControl
         _layout.Extra.Children.Add(_connect);
         _layout.Save.Click += async (_, _) =>
         {
+            var opened = _layout.Opened;
             if (await SaveAsync() is { } saved)
             {
-                Leave(F("„{0}“ wurde auf dem MatGate-Server gespeichert.", "“{0}” was saved on the MatGate server.", saved.Name));
+                LeaveOrReport(opened, SavedText(saved));
             }
         };
         _connect.Click += async (_, _) => await ConnectAsync();
@@ -159,9 +162,11 @@ public sealed class MatgateConnectionForm : UserControl
         _layout.Back.Click += (_, _) => Leave(null);
         _layout.Delete.Click += async (_, _) =>
         {
-            if (_existing is { } item && await DeleteAsync(this, _accountId, item, _layout.Message.Show, _layout.RunAsync))
+            var opened = _layout.Opened;
+            if (_existing is { } item && await DeleteAsync(this, _accountId, item, _layout.Message.Show, action => _layout.RunAsync(action, problem => ReportFailure(opened, problem,
+                    F("„{0}“ wurde nicht gelöscht", "“{0}” was not deleted", item.Name)))))
             {
-                Leave(F("„{0}“ wurde auf dem MatGate-Server gelöscht.", "“{0}” was deleted on the MatGate server.", item.Name));
+                LeaveOrReport(opened, F("„{0}“ wurde auf dem MatGate-Server gelöscht.", "“{0}” was deleted on the MatGate server.", item.Name));
             }
         };
         Content = _layout;
@@ -169,6 +174,9 @@ public sealed class MatgateConnectionForm : UserControl
 
     /// <summary>Called when the form is left (the message for the page it was opened from, null: nothing to say).</summary>
     public Action<string?>? Closed { get; set; }
+
+    /// <summary>A save or delete was answered after the form went on to another connection or was left: what came of it, for the page shown now.</summary>
+    public Action<string, InfoSeverity>? Reported { get; set; }
 
     /// <summary>"Dieser Computer" was chosen for a new connection: the main window shows the own form with what was typed.</summary>
     public Action? KeepHere { get; set; }
@@ -211,7 +219,7 @@ public sealed class MatgateConnectionForm : UserControl
         _layout.Reset();
         var item = matgateConnectionId is { } id ? MatgateService.FindConnection(accountId, id) : null;
         Show(accountId, item, item is null
-            ? new MatgateConnectionDraft { Folder = folder, Shared = MatgateService.Library(accountId)?.User.CanCreatePrivate != true }
+            ? new MatgateConnectionDraft { Folder = folder }
             : MatgateConnectionDraft.Of(item));
         if (item is not null)
         {
@@ -223,9 +231,7 @@ public sealed class MatgateConnectionForm : UserControl
     public void LoadCopy(Guid accountId, MatgateConnectionItem item)
     {
         _layout.Reset();
-        var user = MatgateService.Library(accountId)?.User;
-        var copy = MatgateService.CopyOf(item);
-        Show(accountId, null, copy with { Shared = copy.Shared ? user?.CanCreateShared == true : user?.CanCreatePrivate != true });
+        Show(accountId, null, MatgateService.CopyOf(item));
         if (item.HasStoredLogin || item.UsesCredential)
         {
             _layout.Message.Show(T("Die gespeicherte Anmeldung wird nicht mitkopiert.", "The saved sign-in is not copied."), InfoSeverity.Info);
@@ -336,7 +342,7 @@ public sealed class MatgateConnectionForm : UserControl
         _host.Text = draft.Host;
         _port.Text = draft.Port > 0 && draft.Port != RemoteConnection.DefaultPort(draft.Protocol) ? draft.Port.ToString(CultureInfo.InvariantCulture) : "";
         _folder.Text = draft.Folder;
-        _shared.IsChecked = draft.Shared;
+        _shared.IsChecked = _wantsShared = draft.Shared;
         _user.Text = draft.UserName;
         _domain.Text = draft.Domain;
         _keptLayout = draft.KeyboardLayout;
@@ -367,11 +373,16 @@ public sealed class MatgateConnectionForm : UserControl
         var user = MatgateService.Library(_accountId)?.User;
         var account = MatgateService.Find(_accountId);
 
-        // Own or shared: only when there is a choice, only for a new one.
-        _sharedRow.IsVisible = _existing is null && user is { CanCreatePrivate: true, CanCreateShared: true };
-        if (_existing is null && !_sharedRow.IsVisible)
+        // Own or shared: only when there is a choice, only for a new one. A server without the choice does not change what the person wants on the others.
+        if (_sharedRow.IsVisible)
         {
-            _shared.IsChecked = user?.CanCreatePrivate != true;
+            _wantsShared = _shared.IsChecked == true;
+        }
+
+        _sharedRow.IsVisible = _existing is null && user is { CanCreatePrivate: true, CanCreateShared: true };
+        if (_existing is null)
+        {
+            _shared.IsChecked = _sharedRow.IsVisible ? _wantsShared : user?.CanCreatePrivate != true;
         }
 
         if (_existing is null)
@@ -461,30 +472,74 @@ public sealed class MatgateConnectionForm : UserControl
     private async Task<MatgateConnectionItem?> SaveAsync()
     {
         MatgateConnectionItem? saved = null;
+        var opened = _layout.Opened;
+        var name = _existing?.Name ?? (_name.Text ?? "").Trim();
         var canConnect = _connect.IsEnabled;
         _connect.IsEnabled = false;
-        var ok = await _layout.RunAsync(async () => saved = await MatgateService.SaveConnectionAsync(_accountId, _existing?.Id, Collect(), _existing));
-        _connect.IsEnabled = canConnect;
+        var ok = await _layout.RunAsync(async () => saved = await MatgateService.SaveConnectionAsync(_accountId, _existing?.Id, Collect(), _existing),
+            problem => ReportFailure(opened, problem, F("„{0}“ wurde nicht gespeichert", "“{0}” was not saved", name)));
+        if (opened == _layout.Opened)
+        {
+            _connect.IsEnabled = canConnect;
+        }
+
         return ok ? saved : null;
     }
 
-    // "Verbinden" saves first, as in the own form.
+    private static string SavedText(MatgateConnectionItem saved) => F("„{0}“ wurde auf dem MatGate-Server gespeichert.", "“{0}” was saved on the MatGate server.", saved.Name);
+
+    // The form still shows the connection the request was for: it closes. Else what it shows now is somebody else's.
+    private void LeaveOrReport(int opened, string message)
+    {
+        if (opened == _layout.Opened)
+        {
+            Leave(message);
+        }
+        else
+        {
+            Reported?.Invoke(message, InfoSeverity.Success);
+        }
+    }
+
+    // An error the person cannot see in this form (another connection in it, or another page shown): with the name of the connection and the field.
+    private void ReportFailure(int opened, BusinessException problem, string what)
+    {
+        if (opened == _layout.Opened && TopLevel.GetTopLevel(this) is not null)
+        {
+            return;
+        }
+
+        var field = problem.Field is { } name ? _layout.Fields.Find(name)?.Label : null;
+        Reported?.Invoke(field is null ? $"{what}: {problem.Message}" : $"{what}: {field} – {problem.Message}", InfoSeverity.Error);
+    }
+
+    // "Verbinden" saves first, as in the own form, and opens the connection as it stands here - not a copy in the own library, which may have a login or
+    // address of its own.
     private async Task ConnectAsync()
     {
         var accountId = _accountId;
+        var opened = _layout.Opened;
         if (await SaveAsync() is not { } saved)
         {
+            return;
+        }
+
+        if (opened != _layout.Opened)
+        {
+            // The person went on to another connection: that one stays, and no session comes over it.
+            Reported?.Invoke(SavedText(saved), InfoSeverity.Success);
             return;
         }
 
         Show(accountId, saved, MatgateConnectionDraft.Of(saved));
         try
         {
-            await SessionLauncher.OpenAsync(MatgateService.TakenOver(accountId, saved.Id) ?? MatgateService.AsConnection(accountId, saved), Ui.WindowOf(this));
+            await SessionLauncher.OpenAsync(MatgateService.AsConnection(accountId, saved), Ui.WindowOf(this));
         }
         catch (BusinessException exception)
         {
             _layout.Message.Show(exception.Message, InfoSeverity.Error);
+            ReportFailure(opened, exception, F("„{0}“ wurde nicht verbunden", "“{0}” was not connected", saved.Name));
         }
     }
 

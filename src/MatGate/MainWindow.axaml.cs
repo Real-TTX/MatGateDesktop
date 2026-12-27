@@ -136,12 +136,20 @@ public partial class MainWindow : MatWindow
             {
                 GoBack();
             }
+            else
+            {
+                // It is done: "Zurück" must not lead into it again (a new connection would be created twice).
+                var kept = _history.Where(entry => entry.Page != _matgateConnectionForm).Reverse().ToList();
+                _history.Clear();
+                kept.ForEach(_history.Push);
+            }
 
             if (message is not null)
             {
                 ShowConnectionMessage(message, InfoSeverity.Success);
             }
         };
+        _matgateConnectionForm.Reported = ShowConnectionMessage;
 
         SessionStatus.Click += (_, _) =>
         {
@@ -413,10 +421,10 @@ public partial class MainWindow : MatWindow
         ForgetSecretsOfLeftForms();
     }
 
-    /// <summary>What happened to a connection of a server, on the page shown now.</summary>
+    /// <summary>What happened to a connection of a server, on the page shown now. An error that has no place there comes as a notification.</summary>
     private void ShowConnectionMessage(string text, InfoSeverity severity)
     {
-        switch (PageHost.Content)
+        switch (_shownSession is null ? PageHost.Content : null)
         {
             case ServerForm form:
                 form.ShowLibraryMessage(text, severity);
@@ -429,6 +437,16 @@ public partial class MainWindow : MatWindow
                 break;
             case ConnectionsPage page:
                 page.ShowMessage(text, severity);
+                break;
+            case MatgateConnectionForm form:
+                form.Layout.Message.Show(text, severity);
+                break;
+            default:
+                if (severity == InfoSeverity.Error)
+                {
+                    MatDesktop.MatNotification.Show("MatGate", text, isWarning: true);
+                }
+
                 break;
         }
     }
