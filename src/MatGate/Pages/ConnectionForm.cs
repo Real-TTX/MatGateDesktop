@@ -13,7 +13,8 @@ namespace MatGate.Pages;
 /// <summary>
 /// Create / update a connection. Tabs: Allgemein (name, protocol, address, port, folder, favourite) | Anmeldung (saved credentials or
 /// own user, domain for RDP, key file or pasted key for SSH) | Anzeige (RDP/VNC: quality, resolution, keyboard, certificate) | Gateway (direct or
-/// through a Matgate) | Notizen. Fields that do not apply to the protocol are hidden. Buttons: Speichern, Verbinden, Zurück … Löschen.
+/// through a Matgate) | Notizen. A new one can be kept on a MatGate server instead (<see cref="StorageChoice"/>: the form changes to
+/// <see cref="MatgateConnectionForm"/> with what was typed). Fields that do not apply to the protocol are hidden. Buttons: Speichern, Verbinden, Zurück … Löschen.
 /// </summary>
 public sealed class ConnectionForm : UserControl
 {
@@ -27,6 +28,7 @@ public sealed class ConnectionForm : UserControl
 
     private readonly EditLayout _layout = new();
     private readonly TextBox _name = new();
+    private readonly StorageChoice _storage = new();
     private readonly ComboBox _protocol = new() { ItemsSource = Protocols.Names, MinWidth = 260 };
     private readonly TextBox _host = new() { Watermark = T("server.example.com oder 192.168.1.10", "server.example.com or 192.168.1.10") };
     private readonly TextBox _deskId = new() { Watermark = "123 456 789", Width = 200, HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Left };
@@ -45,7 +47,7 @@ public sealed class ConnectionForm : UserControl
     private readonly TextBox _user = new();
     private readonly TextBox _domain = new();
     private readonly TextBox _keyFile = new() { Watermark = "~/.ssh/id_ed25519" };
-    private readonly TextBox _keyText = new() { AcceptsReturn = true, TextWrapping = Avalonia.Media.TextWrapping.NoWrap, MinHeight = 110, MaxHeight = 220, FontFamily = new Avalonia.Media.FontFamily("Cascadia Mono, Consolas, Menlo, monospace"), FontSize = 12 };
+    private readonly TextBox _keyText = new() { AcceptsReturn = true, TextWrapping = Avalonia.Media.TextWrapping.NoWrap, MinHeight = 110, MaxHeight = 220, FontFamily = new Avalonia.Media.FontFamily("Cascadia Mono, Consolas, Menlo, monospace"), FontSize = 12, IsUndoEnabled = false };
     private readonly CheckBox _removeKey = new() { Content = T("Gespeicherten Schlüssel entfernen", "Remove the saved key") };
     private readonly TextBox _url = new() { Watermark = "https://intranet.example.com" };
     private readonly TextBox _rootPath = new() { Watermark = T("/home/anna oder freigabe/ordner", "/home/anna or share/folder") };
@@ -158,8 +160,16 @@ public sealed class ConnectionForm : UserControl
                 "These folders appear in the remote PC’s Explorer (“… on {0}”).",
                 MatGate.Core.Infrastructure.AppInfo.MachineName), _displayTab);
 
+        _storage.Chosen = place =>
+        {
+            if (place is { } account)
+            {
+                KeepOnServer?.Invoke(account);
+            }
+        };
         EditLayout.ColumnOf(general).Children.AddRange(
         [
+            _storage.Field,
             fields.Add(nameof(RemoteConnection.Name), "Name", _name, T("So erscheint die Verbindung in der Liste.", "How the connection appears in the list."), general),
             fields.Add(nameof(RemoteConnection.Protocol), T("Protokoll", "Protocol"), _protocol, tab: general),
             _addressRow = FormFields.AddressAndPort(
@@ -252,6 +262,11 @@ public sealed class ConnectionForm : UserControl
     /// <summary>Called when the form is left (the message for the list, null: nothing to say).</summary>
     public Action<string?>? Closed { get; set; }
 
+    /// <summary>A MatGate server was chosen for a new connection: the main window shows its form with what was typed.</summary>
+    public Action<Guid>? KeepOnServer { get; set; }
+
+    public StorageChoice Storage => _storage;
+
     public EditLayout Layout => _layout;
 
     public TextBox NameBox => _name;
@@ -277,6 +292,76 @@ public sealed class ConnectionForm : UserControl
 
     public MatDesktop.MatFormField KeyFileField => _keyField;
 
+    public TextBox NotesBox => _notes;
+
+    public ComboBox QualityChoice => _quality;
+
+    /// <summary>What was typed for a new connection, for the form of a server.</summary>
+    public ConnectionEntry Typed()
+    {
+        var folder = _folder.SelectedIndex > 0 && _folder.SelectedIndex <= _folders.Count ? _folders[_folder.SelectedIndex - 1] : null;
+        return new ConnectionEntry
+        {
+            Name = _name.Text ?? "",
+            Protocol = (ConnectionProtocol)Math.Max(0, _protocol.SelectedIndex),
+            Host = _host.Text ?? "",
+            Port = _port.Text ?? "",
+            Folder = PathOf(folder),
+            UserName = _credential.SelectedIndex > 0 ? "" : _user.Text ?? "",
+            Domain = _credential.SelectedIndex > 0 ? "" : _domain.Text ?? "",
+            PrivateKey = _keyText.Text ?? "",
+            Url = _url.Text ?? "",
+            RootPath = _rootPath.Text ?? "",
+            Database = _database.Text ?? "",
+            Notes = _notes.Text ?? "",
+            KeyboardLayout = KeyboardLayouts[Math.Max(0, _keyboard.SelectedIndex)].Id,
+            IgnoreCertificate = _certificateChosen ? _ignoreCertificate.IsChecked : null,
+        };
+    }
+
+    /// <summary>Takes over what was typed in the form of a server; the rest stays as it is here (a folder only when it exists here too).</summary>
+    public void Take(ConnectionEntry entry)
+    {
+        _storage.Show(MatgateService.AccountsForNew(), null);
+        _name.Text = entry.Name;
+        _protocol.SelectedIndex = (int)entry.Protocol;
+        _host.Text = entry.Host;
+        _port.Text = entry.Port;
+        if (_folders.ToList().FindIndex(folder => string.Equals(PathOf(folder), entry.Folder, StringComparison.CurrentCultureIgnoreCase)) is >= 0 and var index)
+        {
+            _folder.SelectedIndex = index + 1;
+        }
+
+        if (_credential.SelectedIndex <= 0)
+        {
+            _user.Text = entry.UserName;
+            _domain.Text = entry.Domain;
+        }
+
+        _keyText.Text = entry.PrivateKey;
+        _url.Text = entry.Url;
+        _rootPath.Text = entry.RootPath;
+        _database.Text = entry.Database;
+        _notes.Text = entry.Notes;
+        if (KeyboardLayouts.ToList().FindIndex(layout => layout.Id == entry.KeyboardLayout) is >= 0 and var keyboard)
+        {
+            _keyboard.SelectedIndex = keyboard;
+        }
+
+        if (entry.IgnoreCertificate is { } ignore)
+        {
+            _ignoreCertificate.IsChecked = ignore;
+            _certificateChosen = true;
+        }
+    }
+
+    /// <summary>A pasted key leaves its box (the form was left).</summary>
+    public void ForgetSecrets() => _keyText.Text = "";
+
+    // The folder as a server writes it: "Kunden/Müller GmbH".
+    private static string PathOf(RemoteFolder? folder) =>
+        folder is null ? "" : string.Join('/', LibraryService.FolderChain(folder.Id).Select(id => LibraryService.FindFolder(id)?.Name.Replace('/', '-')));
+
     /// <summary>Shows a connection (null: a new one, in <paramref name="folderId"/>).</summary>
     public void Load(Guid? connectionId, Guid? folderId = null)
     {
@@ -295,6 +380,15 @@ public sealed class ConnectionForm : UserControl
         _via.ItemsSource = new[] { T("Direkt", "Direct") }.Concat(_accounts.Select(account => F("MatGate-Server „{0}“", "MatGate server “{0}”", account.Name))).ToList();
         _deskAccounts = AccessPolicy.IsMatgateDisabled ? [] : DeskServers.Accounts();
         _deskAccount.ItemsSource = _deskAccounts.Select(account => $"{account.Name} ({DeskServers.DisplayKind(account.Kind)})").ToList();
+
+        if (_existing is null)
+        {
+            _storage.Show(MatgateService.AccountsForNew(), null);
+        }
+        else
+        {
+            _storage.Hide();
+        }
 
         _name.Text = connection.Name;
         _protocol.SelectedIndex = (int)connection.Protocol;
@@ -436,6 +530,7 @@ public sealed class ConnectionForm : UserControl
         var desk = protocol.IsDesk();
         _displayTab.IsVisible = kind == ConnectionKind.Screen && !desk;
         _signInTab.IsVisible = _gatewayTab.IsVisible = !desk;
+        _storage.Field.IsVisible = _storage.HasChoice && !desk; // a MatGate server keeps no Desk connections
         _deskIdField.IsVisible = _deskAccountField.IsVisible = _deskModeField.IsVisible = desk;
         _keyboardRow.IsVisible = _certificateRow.IsVisible = _monitorRow.IsVisible = _driveRow.IsVisible = _soundRow.IsVisible = protocol == ConnectionProtocol.Rdp;
         _addressRow.IsVisible = kind != ConnectionKind.Web && !desk;
@@ -563,6 +658,7 @@ public sealed class ConnectionForm : UserControl
         if (_layout.Run(() => saved = LibraryService.SaveConnection(Collect(), NewPrivateKey())))
         {
             _existing = saved;
+            _storage.Hide();
             var keyStored = SshKeys.IsStored(saved!.Id);
             _keyText.Text = "";
             _keyText.Watermark = keyStored ? T("Gespeichert – leer lassen, um ihn zu behalten", "Saved – leave empty to keep it") : _keyText.Watermark;

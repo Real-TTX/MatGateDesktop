@@ -17,7 +17,7 @@ namespace MatGate.Pages;
 /// <summary>
 /// "Verbindungen": every connection as a compact line or a tile ("Liste | Kacheln") - protocol tile, name, address, user, kind, folder,
 /// last use, a star for favourites and "Verbinden". Toolbar: search, protocol, folder, favourites, sort + direction. Below: Verbinden, Neue Verbindung,
-/// Bearbeiten, Duplizieren, Importieren, Exportieren … Löschen; the pager at the right.
+/// Bearbeiten, Duplizieren, Importieren, Exportieren … Löschen (F2, Del); the pager at the right. The connections of a server: <see cref="ServerConnectionsPage"/>.
 /// </summary>
 public sealed class ConnectionsPage : UserControl
 {
@@ -78,6 +78,7 @@ public sealed class ConnectionsPage : UserControl
 
         _layout.Actions.Children.AddRange([_connect, _new, _edit, _duplicate, _import, _export, _delete]);
         ActionBar.SetSeparated(_delete, true);
+        _layout.UseKeys(_edit, _delete);
         _layout.SelectionChanged += (_, _) => ApplyButtons();
         _layout.ItemActivated += async (_, connection) => await ConnectAsync(connection);
         _connect.Click += async (_, _) =>

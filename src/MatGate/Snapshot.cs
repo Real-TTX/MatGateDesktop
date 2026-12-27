@@ -50,7 +50,7 @@ internal static class Snapshot
         "setup-welcome", "setup-options", "setup-progress", "setup-finish", "setup-update", "setup-uninstall",
         "main-home", "main-connections", "main-connections-tiles",
         .. ConnectionTabs.Select(tab => $"main-connection-form-{tab}"),
-        "main-folders", "main-folder-form", "main-credentials", "main-credential-form", "main-servers", "main-server-form", "main-server-connections", "main-matgate-connection-form", "main-desk-new", "main-desk-queue", "main-desk-computers", "main-desk-invites", "main-desk-connection-form",
+        "main-folders", "main-folder-form", "main-credentials", "main-credential-form", "main-servers", "main-server-form", "main-server-connections", "main-matgate-connections", "main-matgate-connection-form", "main-matgate-connection-form-signin", "main-desk-new", "main-desk-queue", "main-desk-computers", "main-desk-invites", "main-desk-connection-form",
         .. SettingsTabs.Select(tab => $"main-settings-{tab}"),
         "main-about", "main-folded", "toast",
     ];
@@ -269,9 +269,16 @@ internal static class Snapshot
         Settle(window);
         Save(window, folder, $"main-server-connections-{theme}.png", report);
         window.ServerForm.Layout.Tabs.SelectedIndex = 0;
+        window.ShowServerConnections(SampleData.MatgateAccountId, "Rechenzentrum");
+        Settle(window, waitLonger: true);
+        Save(window, folder, $"main-matgate-connections-{theme}.png", report);
         window.ShowMatgateConnectionForm(SampleData.MatgateAccountId, SampleData.MatgateSqlId);
         Settle(window);
         Save(window, folder, $"main-matgate-connection-form-{theme}.png", report);
+        window.ShowMatgateConnectionForm(SampleData.MatgateAccountId, SampleData.MatgateGitId);
+        window.MatgateConnectionForm.Layout.Tabs.SelectedIndex = 1;
+        Settle(window);
+        Save(window, folder, $"main-matgate-connection-form-signin-{theme}.png", report);
         window.GoBack();
 
         // The pages of a desk server (the MatDesk of the samples)

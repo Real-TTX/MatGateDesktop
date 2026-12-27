@@ -29,6 +29,7 @@ public partial class MainWindow : MatWindow
 {
     private readonly HomePage _home = new();
     private readonly ConnectionsPage _connections = new();
+    private readonly Lazy<ServerConnectionsPage> _serverConnections = new(() => new ServerConnectionsPage());
     private readonly Lazy<FoldersPage> _folders = new(() => new FoldersPage());
     private readonly Lazy<CredentialsPage> _credentials = new(() => new CredentialsPage());
     private readonly Lazy<ServersPage> _servers = new(() => new ServersPage());
@@ -50,6 +51,7 @@ public partial class MainWindow : MatWindow
     private readonly Dictionary<SessionView, Button> _sessionTabs = [];
     private readonly Button _pageTab;
     private SessionView? _shownSession;
+    private bool _newInBothForms;
 
     public MainWindow()
     {
@@ -113,26 +115,33 @@ public partial class MainWindow : MatWindow
             {
                 _home.ShowMessage(text, severity);
             }
+            else if (PageHost.Content is ServerConnectionsPage server)
+            {
+                server.ShowMessage(text, severity);
+            }
             else
             {
                 _connections.ShowMessage(text, severity);
             }
         });
+        _connectionForm.KeepOnServer = account => KeepNewOn(account);
+        _matgateConnectionForm.KeepHere = () => KeepNewOn(null);
         _folderForm.Closed = message => Back(message, (text, severity) => _folders.Value.ShowMessage(text, severity));
         _credentialForm.Closed = message => Back(message, (text, severity) => _credentials.Value.ShowMessage(text, severity));
         _serverForm.Closed = message => Back(message, ShowServerMessage);
-        _matgateConnectionForm.Closed = message => Back(message, (text, severity) =>
+        _matgateConnectionForm.Closed = message =>
         {
-            // Opened from the Matgate form or from the tree of the menu: the message goes where it came back to.
-            if (PageHost.Content == _serverForm)
+            // Saving waited for the server and the person went on to another page meanwhile: that one stays, only the message comes.
+            if (PageHost.Content == _matgateConnectionForm)
             {
-                _serverForm.ShowLibraryMessage(text, severity);
+                GoBack();
             }
-            else if (PageHost.Content == _connections)
+
+            if (message is not null)
             {
-                _connections.ShowMessage(text, severity);
+                ShowConnectionMessage(message, InfoSeverity.Success);
             }
-        });
+        };
 
         SessionStatus.Click += (_, _) =>
         {
@@ -181,6 +190,8 @@ public partial class MainWindow : MatWindow
     public HomePage HomePage => _home;
 
     public ConnectionsPage ConnectionsPage => _connections;
+
+    public ServerConnectionsPage ServerConnectionsPage => _serverConnections.Value;
 
     public FoldersPage FoldersPage => _folders.Value;
 
@@ -264,6 +275,14 @@ public partial class MainWindow : MatWindow
         Sidebar.Tree.Choose(folder);
     }
 
+    /// <summary>The connections of a MatGate server, or of one of its folders ("Kunden/Müller GmbH"): the page of the server's nodes in the tree.</summary>
+    public void ShowServerConnections(Guid accountId, string folder = "")
+    {
+        ShowSection(null, _serverConnections.Value);
+        _serverConnections.Value.Load(accountId, folder);
+        Sidebar.Tree.ChooseServer(accountId, folder);
+    }
+
     /// <summary>The folder page (Ctrl/Cmd+2; the folders live in the tree of the menu).</summary>
     public void ShowFolders() => ShowSection(null, _folders.Value);
 
@@ -287,6 +306,7 @@ public partial class MainWindow : MatWindow
     /// <summary>The form of a connection (null: a new one, in <paramref name="folderId"/>), on top of the page shown now.</summary>
     public void ShowConnectionForm(Guid? connectionId, Guid? folderId = null)
     {
+        _newInBothForms = false;
         _connectionForm.Load(connectionId, folderId);
         Push(_connectionForm);
         if (connectionId is { } id)
@@ -322,11 +342,59 @@ public partial class MainWindow : MatWindow
         Sidebar.Tree.ChooseDeskView(ServerSources.Find(sourceId)?.Id ?? sourceId, view);
     }
 
-    /// <summary>A connection IN a Matgate (null: a new one there), opened from the Matgate form's tab "Verbindungen".</summary>
-    public void ShowMatgateConnectionForm(Guid accountId, Guid? matgateConnectionId)
+    /// <summary>A connection IN a Matgate (null: a new one there, in <paramref name="folder"/>).</summary>
+    public void ShowMatgateConnectionForm(Guid accountId, Guid? matgateConnectionId, string folder = "")
     {
-        _matgateConnectionForm.Load(accountId, matgateConnectionId);
+        _newInBothForms = false;
+        _matgateConnectionForm.Load(accountId, matgateConnectionId, folder);
         Push(_matgateConnectionForm);
+        if (matgateConnectionId is { } id && MatgateService.FindConnection(accountId, id) is { } item)
+        {
+            Sidebar.Tree.ChooseServer(accountId, item.Folder, id);
+        }
+    }
+
+    /// <summary>The form of a new connection on the server, filled in like <paramref name="item"/>.</summary>
+    public void DuplicateOnServer(Guid accountId, MatgateConnectionItem item)
+    {
+        _newInBothForms = false;
+        _matgateConnectionForm.LoadCopy(accountId, item);
+        Push(_matgateConnectionForm);
+    }
+
+    /// <summary>
+    /// The place to keep a new connection was changed: the other form comes in the place of this one with what was typed. Each form keeps what only it
+    /// has (tags, password …) until the person comes back to it or leaves.
+    /// </summary>
+    private void KeepNewOn(Guid? accountId)
+    {
+        if (accountId is { } account)
+        {
+            if (_newInBothForms)
+            {
+                _matgateConnectionForm.UseAccount(account);
+            }
+            else
+            {
+                _matgateConnectionForm.Load(account, null);
+            }
+
+            _matgateConnectionForm.Take(_connectionForm.Typed());
+            PageHost.Content = _matgateConnectionForm;
+        }
+        else
+        {
+            if (!_newInBothForms)
+            {
+                _connectionForm.Load(null);
+            }
+
+            _connectionForm.Take(_matgateConnectionForm.Typed());
+            PageHost.Content = _connectionForm;
+        }
+
+        _newInBothForms = true;
+        ShowPage();
     }
 
     /// <summary>Back to the page a form was opened from (the start page when there is none).</summary>
@@ -342,6 +410,38 @@ public partial class MainWindow : MatWindow
         Sidebar.Select(nav);
         PageHost.Content = page;
         ShowPage();
+        ForgetSecretsOfLeftForms();
+    }
+
+    /// <summary>What happened to a connection of a server, on the page shown now.</summary>
+    private void ShowConnectionMessage(string text, InfoSeverity severity)
+    {
+        switch (PageHost.Content)
+        {
+            case ServerForm form:
+                form.ShowLibraryMessage(text, severity);
+                break;
+            case ServerConnectionsPage page:
+                page.ShowMessage(text, severity);
+                break;
+            case HomePage home:
+                home.ShowMessage(text, severity);
+                break;
+            case ConnectionsPage page:
+                page.ShowMessage(text, severity);
+                break;
+        }
+    }
+
+    // A password or key that was typed does not wait in a form nobody can come back to.
+    private void ForgetSecretsOfLeftForms()
+    {
+        bool IsLeft(Control form) => PageHost.Content != form && _history.All(entry => entry.Page != form);
+        if (IsLeft(_connectionForm) && IsLeft(_matgateConnectionForm))
+        {
+            _connectionForm.ForgetSecrets();
+            _matgateConnectionForm.ForgetSecrets();
+        }
     }
 
     // A message of the server form goes where it came back to: the servers page, else the connections.
@@ -376,6 +476,7 @@ public partial class MainWindow : MatWindow
         Sidebar.Select(nav);
         PageHost.Content = page;
         ShowPage();
+        ForgetSecretsOfLeftForms();
     }
 
     private void Push(Control page)
@@ -676,7 +777,11 @@ public partial class MainWindow : MatWindow
                 e.Handled = true;
                 _home.SearchBox.Focus();
                 break;
-            case Key.Escape when OwnedWindows.Count == 0 && (_history.Count > 0 || PageHost.Content != _home && PageHost.Content != _connections):
+            case Key.F when withCommand && PageHost.Content is ServerConnectionsPage server:
+                e.Handled = true;
+                server.SearchBox.Focus();
+                break;
+            case Key.Escape when OwnedWindows.Count == 0 && (_history.Count > 0 || PageHost.Content != _home && PageHost.Content != _connections && PageHost.Content is not Pages.ServerConnectionsPage):
                 e.Handled = true;
                 GoBack();
                 break;

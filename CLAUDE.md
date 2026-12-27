@@ -136,7 +136,9 @@ src/MatGate            (Avalonia app)
                         once: SessionHub.ConfirmExitAsync; "Abbrechen" leaves everything open)
   Pages/                HomePage (search, open sessions, favourites, used last), ConnectionsPage (both: ViewSwitch "Liste | Kacheln", the look in Controls/ConnectionCards) + ConnectionForm (Allgemein | Anmeldung | Anzeige | Gateway | Notizen), FolderPages (list + form),
                         CredentialPages (list + form with Verwendung), ServerPages (ServersPage: MatGate servers and MatDesk in one list; ServerForm: Allgemein - name, address, Art, the sign-in of both parts - | Verbindungen of a MatGate server), DeskViewPage (a page of a desk server: Neue Verbindung, Warteschlange - read again every 15 s while shown -, Meine Computer, Einladungen),
-                        MatgateConnectionForm (a connection IN Matgate: create/change/delete as Matgate allows), SettingsPage (Allgemein | Sitzungen |
+                        MatgateConnectionForm (a connection IN Matgate: create/copy/change/delete as Matgate allows, password and key), ServerConnectionsPage (the connections of a server or one of its folders,
+                        as ConnectionsPage; opened from the tree), Controls/StorageChoice (Speicherort of a new connection: this computer or a server; MainWindow.KeepNewOn swaps the two forms, ConnectionEntry
+                        takes along what was typed), SettingsPage (Allgemein | Sitzungen |
                         MatCloud | Updates | Erweitert), AboutPage
   Sessions/             TerminalView (draws a TerminalBuffer, keys via TerminalKeys, selection, clipboard - on Windows as Windows Terminal: Ctrl+C copies a selection and lets it go, else ^C; Ctrl+V pastes; Ctrl+Shift+C/V, Shift+Insert; Cmd+C/V on a Mac; a clipboard that fails is logged, never thrown -, mouse reports) for SSH in a SessionView;
                         ISessionPanel for the rest: FilesView (the file manager), DatabaseView (explorer - its width at a splitter, remembered; the right mouse button as in Management Studio: Oberste 100 Zeilen auswählen = DatabaseSession.SelectTop, run at once - + QueryDocument, RowsDocument,
@@ -174,7 +176,10 @@ tests/MatGate.UiTests  the UI headless, the end-to-end sessions (opt-in)
 - **Sync rules:** general sync of MatCloud, app `gate`; last writer wins by UpdateDate; deletions are tombstones until the cloud has them;
   "last used" stays per computer; a Matgate account is per computer (unknown here → the connection goes direct). "Über Matgate" names
   the account AND the connection in that Matgate (`MatgateConnectionId`): the relay opens only host and port of a Matgate connection.
-  The Matgate token and library copy never sync; Matgate never gets a password from MatGate (writing back sends what a connection is;
+  The Matgate token and library copy never sync. A password or private key goes to Matgate only when the user types it for a connection
+  IN Matgate (MatgateConnectionForm, from Matgate 0.103 on: MatgateService.TakesLogin): it is sent and forgotten - never kept, logged or shown here
+  (the library only says hasPassword/hasPrivateKey), never the saved password of this computer. A change sends only the fields the person
+  changed, compared with the item the form showed (SaveConnectionAsync, seen). LockConfiguration locks a server's connections here too;
   a session on Matgate signs in with Matgate's login - only what the user types when Matgate asks goes there, and is not kept here).
   A desk account is per computer too: a Desk connection carries the account id AND the server address (DeskServerUrl), and finds this computer's account by the address (DeskServers.Resolve; the cloud, import and opening all use it; one that has no account here says so when opened and can still be edited); the session password of another computer
   is typed per session, checked by that computer, never kept here; the person at the other computer is always asked.

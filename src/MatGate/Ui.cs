@@ -49,6 +49,10 @@ internal static class Ui
     /// <summary>Ctrl on Windows, Cmd on macOS: the modifier of the app's own shortcuts.</summary>
     public static KeyModifiersName CommandKey => OperatingSystem.IsMacOS() ? new("⌘", Avalonia.Input.KeyModifiers.Meta) : new(T("Strg", "Ctrl"), Avalonia.Input.KeyModifiers.Control);
 
+    /// <summary>The key that deletes: Del, on a Mac's keyboard also the backspace key.</summary>
+    public static bool IsDelete(Avalonia.Input.KeyEventArgs e) =>
+        e.KeyModifiers == Avalonia.Input.KeyModifiers.None && (e.Key == Avalonia.Input.Key.Delete || (OperatingSystem.IsMacOS() && e.Key == Avalonia.Input.Key.Back));
+
     /// <summary>Tests see what would be opened instead of starting the browser.</summary>
     internal static Action<string>? OpenExternalForTests { get; set; }
 

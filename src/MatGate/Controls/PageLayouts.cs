@@ -25,11 +25,14 @@ public sealed class ListLayout<T> : UserControl where T : class
     private readonly ContentControl _empty = new() { Margin = new Thickness(0, 40, 0, 0) };
 
     private readonly ContentControl _headEnd = new() { VerticalAlignment = VerticalAlignment.Center };
+    private readonly TextBlock _title = new() { TextTrimming = TextTrimming.CharacterEllipsis };
 
     public ListLayout(string title, string intro, string searchWatermark, string listName, Func<T, Control> row)
     {
         this.Use(BackgroundProperty, "Mat.Surface");
         Toolbar = new ListToolbar(searchWatermark);
+        _title.Text = title;
+        _title.Themed("MatText.PageTitle");
         _count.Themed("MatText.Muted");
 
         _list.Themed("MatList");
@@ -56,7 +59,7 @@ public sealed class ListLayout<T> : UserControl where T : class
         };
 
         var page = new DockPanel { Margin = new Thickness(36, 28, 36, 24) };
-        page.Children.Add(Ui.Docked(new DockPanel { Children = { Ui.Docked(_headEnd, Dock.Right), new TextBlock { Text = title }.Themed("MatText.PageTitle") } }, Dock.Top));
+        page.Children.Add(Ui.Docked(new DockPanel { Children = { Ui.Docked(_headEnd, Dock.Right), _title } }, Dock.Top));
         page.Children.Add(Ui.Docked(introText, Dock.Top));
         page.Children.Add(Ui.Docked(Toolbar, Dock.Top));
         page.Children.Add(Ui.Docked(new StackPanel { Margin = new Thickness(0, 0, 0, 8), Children = { _policy, _message } }, Dock.Top));
@@ -119,6 +122,24 @@ public sealed class ListLayout<T> : UserControl where T : class
         _count.Text = countText;
         _pager.Show(pageIndex, pageCount, total, pageSize);
     }
+
+    /// <summary>The title of a page that shows more than one thing (the server it belongs to).</summary>
+    public string Title
+    {
+        get => _title.Text ?? "";
+        set => _title.Text = value;
+    }
+
+    /// <summary>The keys of a list: F2 is the button <paramref name="edit"/>, Del (on a Mac also the backspace key) the button <paramref name="delete"/>.</summary>
+    public void UseKeys(Button edit, Button delete) => _list.KeyDown += (_, e) =>
+    {
+        var button = e.Key == Avalonia.Input.Key.F2 ? edit : Ui.IsDelete(e) ? delete : null;
+        if (button is { IsVisible: true, IsEnabled: true })
+        {
+            e.Handled = true;
+            button.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        }
+    };
 
     /// <summary>What stands at the right of the title (the switch "Liste | Kacheln").</summary>
     public Control? HeadEnd

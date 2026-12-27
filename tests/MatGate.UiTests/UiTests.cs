@@ -587,8 +587,11 @@ public sealed partial class UiTests
         Click(SampleData.MatgateAccountId);
         Assert.Same(window.ServerForm, window.CurrentPage); // a click on a server opens it and its page
         Click(LibraryTreeRow.LibraryRootId(SampleData.MatgateAccountId));
+        Assert.Same(window.ServerConnectionsPage, window.CurrentPage); // its connections: a page like the own ones
+        Assert.Equal("", window.ServerConnectionsPage.Folder);
         Click(LibraryTreeRow.MatgateFolderId(SampleData.MatgateAccountId, "Rechenzentrum"));
         Assert.Equal(["MatGate Büro", "Verbindungen", "Kunden", "Rechenzentrum", "Git", "Leitstand", "SQL-Server"], Names().SkipWhile(name => name != "MatGate Büro"));
+        Assert.Equal("Rechenzentrum", window.ServerConnectionsPage.Folder);
         var opened = new List<RemoteConnection>();
         SessionLauncher.OpenForTests = opened.Add;
         try
@@ -609,9 +612,10 @@ public sealed partial class UiTests
         Assert.Null(MatgateService.TakenOver(SampleData.MatgateAccountId, SampleData.MatgateSqlId));
         string[] Menu(Guid id) => [.. ((ListBoxItem)tree.List.ContainerFromIndex(tree.Rows.ToList().FindIndex(row => row.Id == id))!)
             .ContextMenu!.ItemsSource!.OfType<MenuItem>().Select(item => (string)item.Header!)];
-        Assert.Equal(["Verbinden", "Auf dem MatGate-Server bearbeiten …", "In die eigene Bibliothek übernehmen"], Menu(SampleData.MatgateSqlId));
+        Assert.Equal(["Verbinden", "Bearbeiten", "Duplizieren", "In die eigene Bibliothek übernehmen", "Löschen …"], Menu(SampleData.MatgateSqlId));
         Assert.Equal(["Ansehen"], Menu(SampleData.MatgateWatchId));
-        Assert.Equal(["Aktualisieren", "Neu auf dem MatGate-Server …", "Server öffnen"], Menu(SampleData.MatgateAccountId));
+        Assert.Equal(["Aktualisieren", "Verbindungen zeigen", "Neue Verbindung hier", "Server öffnen"], Menu(SampleData.MatgateAccountId));
+        Assert.Equal(["Verbindungen zeigen", "Neue Verbindung hier", "Aktualisieren"], Menu(LibraryTreeRow.MatgateFolderId(SampleData.MatgateAccountId, "Rechenzentrum")));
         window.KeyPressQwerty(PhysicalKey.F2, RawInputModifiers.None);
         Settle(window);
         Assert.Same(window.MatgateConnectionForm, window.CurrentPage);
