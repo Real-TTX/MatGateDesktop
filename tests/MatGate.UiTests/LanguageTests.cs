@@ -116,8 +116,22 @@ public sealed partial class LanguageTests : IDisposable
             }
 
             window.ServerForm.Layout.Tabs.SelectedIndex = 0;
-            window.ShowMatgateConnectionForm(SampleData.MatgateAccountId, SampleData.MatgateSqlId);
-            Look("Matgate connection form");
+            window.ShowServerConnections(SampleData.MatgateAccountId);
+            Look("Connections of a server");
+            foreach (var id in new Guid?[] { SampleData.MatgateSqlId, SampleData.MatgateErpId, SampleData.MatgateGitId, SampleData.MatgateWatchId, null })
+            {
+                window.ShowMatgateConnectionForm(SampleData.MatgateAccountId, id);
+                for (var tab = 0; tab < window.MatgateConnectionForm.Layout.Tabs.ItemCount; tab++)
+                {
+                    window.MatgateConnectionForm.Layout.Tabs.SelectedIndex = tab;
+                    Look($"Matgate connection form {id}, tab {tab}");
+                }
+
+                window.GoBack();
+            }
+
+            window.DuplicateOnServer(SampleData.MatgateAccountId, MatgateService.FindConnection(SampleData.MatgateAccountId, SampleData.MatgateSqlId)!);
+            Look("Copy on a server");
             window.GoBack();
             window.ShowServerForm(SampleData.DeskAccountId);
             Look("Server form of a MatDesk");
@@ -236,6 +250,7 @@ public sealed partial class LanguageTests : IDisposable
                 Add(connection.Folder);
                 Add(connection.Notes);
                 Add(connection.UserName);
+                Add(connection.CredentialName);
             }
         }
 

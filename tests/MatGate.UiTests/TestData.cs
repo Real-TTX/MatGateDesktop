@@ -25,6 +25,8 @@ internal sealed class TestData : IDisposable
         AutostartService.UseInMemoryEntry(false);
         CloudClient.HandlerForTests = null;
         CloudSyncService.ResetForTests();
+        MatgateService.HandlerForTests = null;
+        MatgateStore.Reset();
         // the sample desk servers answer the pages of a desk server: nothing goes out
         DeskServers.HandlerForTests = () => new SampleData.DeskServer();
         ServerSources.ForgetAllForTests();
@@ -43,6 +45,8 @@ internal sealed class TestData : IDisposable
         CloudSyncService.Stop();
         CloudClient.HandlerForTests = null;
         DeskServers.HandlerForTests = null;
+        MatgateService.HandlerForTests = null;
+        MatgateStore.Reset();
         ServerSources.ForgetAllForTests();
         AccessPolicy.UsePolicyReaderForTests(null);
         AutostartService.UseInMemoryEntry(null);

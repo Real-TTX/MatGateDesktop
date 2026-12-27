@@ -68,7 +68,7 @@ program); closing the main window then ends MatGate – with connected sessions 
 - `MatGate.exe --self-test <report>` checks the published (trimmed) program; CI runs it after every Windows publish.
 - **The MatCloud contract** (`src/MatGate.Core/MatCloud/`) is a COPY: change it in MatCloud, copy it with
   `node ../MatCloud/tools/contract-copy.js src/MatGate.Core`.
-- **MatDesktop** (`src/MatGate/MatDesktop/`) is a COPY from MatDesign (0.6.3): never edit it here.
+- **MatDesktop** (`src/MatGate/MatDesktop/`) is a COPY from MatDesign (0.6.4): never edit it here.
   The macOS menu of the program is MatDesktop's (`DisableDefaultApplicationMenuItems = true` in the MacOSPlatformOptions of `Program.BuildAvaloniaApp` – not `UseMatAppMenu()`: Avalonia keeps only the last options of a type –, `MatAppMenu.Install` in `App.Initialize`):
   "Über MatGate" opens the About page, "Einstellungen …" (⌘,) the settings page – both bring the main window to the front first –, "MatGate beenden" (⌘Q) the end of the tray's "Beenden".
 - **Mat.Remote** is Matgate's: change it in Matgate (`Mat.Remote/`), push there, then move the submodule
@@ -136,7 +136,9 @@ src/MatGate            (Avalonia app)
                         once: SessionHub.ConfirmExitAsync; "Abbrechen" leaves everything open)
   Pages/                HomePage (search, open sessions, favourites, used last), ConnectionsPage (both: ViewSwitch "Liste | Kacheln", the look in Controls/ConnectionCards) + ConnectionForm (Allgemein | Anmeldung | Anzeige | Gateway | Notizen), FolderPages (list + form),
                         CredentialPages (list + form with Verwendung), ServerPages (ServersPage: MatGate servers and MatDesk in one list; ServerForm: Allgemein - name, address, Art, the sign-in of both parts - | Verbindungen of a MatGate server), DeskViewPage (a page of a desk server: Neue Verbindung, Warteschlange - read again every 15 s while shown -, Meine Computer, Einladungen),
-                        MatgateConnectionForm (a connection IN Matgate: create/change/delete as Matgate allows), SettingsPage (Allgemein | Sitzungen |
+                        MatgateConnectionForm (a connection IN Matgate: create/copy/change/delete as Matgate allows, password and key; ONE shared instance: a save belongs to the item it was started for - EditLayout.Opened -, and its result goes to the page shown now, Reported, when the form was left or shows another one), ServerConnectionsPage (the connections of a server or one of its folders,
+                        as ConnectionsPage; opened from the tree), Controls/StorageChoice (Speicherort of a new connection: this computer or a server; MainWindow.KeepNewOn swaps the two forms, ConnectionEntry
+                        takes along what was typed), SettingsPage (Allgemein | Sitzungen |
                         MatCloud | Updates | Erweitert), AboutPage
   Sessions/             TerminalView (draws a TerminalBuffer, keys via TerminalKeys, selection, clipboard - on Windows as Windows Terminal: Ctrl+C copies a selection and lets it go, else ^C; Ctrl+V pastes; Ctrl+Shift+C/V, Shift+Insert; Cmd+C/V on a Mac; a clipboard that fails is logged, never thrown -, mouse reports) for SSH in a SessionView;
                         ISessionPanel for the rest: FilesView (the file manager), DatabaseView (explorer - its width at a splitter, remembered; the right mouse button as in Management Studio: Oberste 100 Zeilen auswählen = DatabaseSession.SelectTop, run at once - + QueryDocument, RowsDocument,
@@ -174,7 +176,11 @@ tests/MatGate.UiTests  the UI headless, the end-to-end sessions (opt-in)
 - **Sync rules:** general sync of MatCloud, app `gate`; last writer wins by UpdateDate; deletions are tombstones until the cloud has them;
   "last used" stays per computer; a Matgate account is per computer (unknown here → the connection goes direct). "Über Matgate" names
   the account AND the connection in that Matgate (`MatgateConnectionId`): the relay opens only host and port of a Matgate connection.
-  The Matgate token and library copy never sync; Matgate never gets a password from MatGate (writing back sends what a connection is;
+  The Matgate token and library copy never sync. A password or private key goes to Matgate only when the user types it for a connection
+  IN Matgate (MatgateConnectionForm, from Matgate 0.103 on: MatgateService.TakesLogin): it is sent and forgotten - never kept, logged or shown here
+  (the library only says hasPassword/hasPrivateKey), never the saved password of this computer. A change sends only the fields the person
+  changed, compared with the item the form showed (SaveConnectionAsync, seen); a connection taken over from it follows in the fields it still had from the server
+  (UpdateTakenOver) - "Verbinden" in the lists opens the taken-over one, in the form what was just saved. LockConfiguration locks a server's connections here too;
   a session on Matgate signs in with Matgate's login - only what the user types when Matgate asks goes there, and is not kept here).
   A desk account is per computer too: a Desk connection carries the account id AND the server address (DeskServerUrl), and finds this computer's account by the address (DeskServers.Resolve; the cloud, import and opening all use it; one that has no account here says so when opened and can still be edited); the session password of another computer
   is typed per session, checked by that computer, never kept here; the person at the other computer is always asked.

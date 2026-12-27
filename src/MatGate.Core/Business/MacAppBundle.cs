@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using MatGate.Core.Infrastructure;
 using MatGate.Core.Models;
@@ -28,6 +29,17 @@ public static class MacAppBundle
             : null;
     }
 
+    /// <summary>
+    /// Whether this person may replace the bundle: its folder and the bundle itself are writable. Not so for an app an administrator installed for a standard
+    /// user, one started from the disk image, and one macOS runs from a read-only copy (a download that was never moved).
+    /// </summary>
+    internal static bool CanReplace(string? bundle, Func<string, bool> isWritable) =>
+        bundle is not null && Path.GetDirectoryName(bundle) is { Length: > 0 } folder && isWritable(folder) && isWritable(bundle);
+
+    /// <summary>What the system answers for this person: rights, access lists and read-only volumes. Nothing is written to find out.</summary>
+    [SupportedOSPlatform("macos")]
+    internal static bool IsWritable(string path) => Access(path, WriteAccess) == 0;
+
     [SupportedOSPlatform("macos")]
     internal static void StartReplacement(string zipFile)
     {
@@ -45,7 +57,7 @@ public static class MacAppBundle
         var script = Path.Combine(AppPaths.UpdateDirectory, "replace-app.sh");
         File.WriteAllText(script, ReplacementScript(Environment.ProcessId, bundle, newBundle, Path.Combine(AppPaths.LogDirectory, "update.log")));
         Log.Info($"Replacing {bundle} after the exit of process {Environment.ProcessId}");
-        Process.Start(new ProcessStartInfo("/bin/sh") { ArgumentList = { script }, UseShellExecute = false });
+        StartDetached(script);
     }
 
     /// <summary>The script that swaps the bundles. Paths are passed as single-quoted shell words.</summary>
@@ -68,6 +80,27 @@ public static class MacAppBundle
         open "$BUNDLE" --args --tray
 
         """;
+
+    /// <summary>
+    /// Starts the script so that it outlives MatGate. macOS ends what a program leaves behind: started at sign-in, MatGate is the job of a LaunchAgent, and
+    /// launchd kills the rest of its process group (the update was never installed and MatGate stayed away until the next sign-in); after a program
+    /// of the Dock the login window sends SIGTERM about a second later. So the script gets a process group of its own ("set -m"; bash by name: dash and zsh
+    /// cannot do that without a terminal) and ignores SIGTERM. When the shell has ended, the script is on its own.
+    /// </summary>
+    internal static void StartDetached(string script)
+    {
+        using var shell = Process.Start(new ProcessStartInfo("/bin/bash")
+        {
+            ArgumentList = { "-c", "trap '' TERM; set -m; /bin/sh \"$1\" </dev/null >/dev/null 2>&1 &", "bash", script },
+            UseShellExecute = false,
+        })!;
+        shell.WaitForExit();
+    }
+
+    private const int WriteAccess = 2; // W_OK
+
+    [DllImport("libc", EntryPoint = "access")]
+    private static extern int Access([MarshalAs(UnmanagedType.LPUTF8Str)] string path, int mode);
 
     internal static string Quote(string value) => "'" + value.Replace("'", "'\\''") + "'";
 

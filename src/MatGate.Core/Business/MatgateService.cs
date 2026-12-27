@@ -309,34 +309,93 @@ public static class MatgateService
 
     // ---- Writing back (Matgate's POST/PUT/DELETE /app/api/connections) ----
 
+    /// <summary>The longest password Matgate takes.</summary>
+    private const int MaxPasswordLength = 1024;
+
+    private static readonly Version LoginVersion = new(0, 103);
+
+    /// <summary>The account's Matgate takes a password and a private key for a connection from here (0.103 on, by the version of its last check).</summary>
+    public static bool TakesLogin(Guid accountId) =>
+        Find(accountId) is { } account && Version.TryParse(account.LastVersion.Split('-')[0], out var version) && version >= LoginVersion;
+
+    /// <summary>The user may create connections in the account's Matgate, and no policy keeps this computer from it.</summary>
+    public static bool CanCreate(Guid accountId) =>
+        !AccessPolicy.IsConfigurationLocked && !AccessPolicy.IsMatgateDisabled
+        && Find(accountId) is { IsSignedIn: true } && Library(accountId)?.User.CanCreate == true;
+
+    /// <summary>The user may change this connection in Matgate, and no policy keeps this computer from it.</summary>
+    public static bool CanEdit(MatgateConnectionItem item) => item.CanEdit && !AccessPolicy.IsConfigurationLocked && !AccessPolicy.IsMatgateDisabled;
+
+    /// <summary>The user may delete this connection in Matgate, and no policy keeps this computer from it.</summary>
+    public static bool CanDelete(MatgateConnectionItem item) => item.CanDelete && !AccessPolicy.IsConfigurationLocked && !AccessPolicy.IsMatgateDisabled;
+
+    /// <summary>The servers a new connection can be kept on.</summary>
+    public static IReadOnlyList<MatgateAccount> AccountsForNew() => [.. Accounts().Where(account => CanCreate(account.Id))];
+
+    /// <summary>A connection of the account's library copy, or null.</summary>
+    public static MatgateConnectionItem? FindConnection(Guid accountId, Guid matgateConnectionId) =>
+        Library(accountId)?.Connections.FirstOrDefault(item => item.Id == matgateConnectionId);
+
+    /// <summary>The folders of the account's library with every folder above them ("Labor", "Labor/Linux"), sorted.</summary>
+    public static IReadOnlyList<string> FolderPaths(Guid accountId)
+    {
+        var paths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var library = Library(accountId);
+        foreach (var source in (library?.Folders ?? []).Select(folder => folder.Path).Concat((library?.Connections ?? []).Select(item => item.Folder)))
+        {
+            for (var path = CleanFolder(source); path.Length > 0 && paths.Add(path); path = path.Contains('/') ? path[..path.LastIndexOf('/')] : "")
+            {
+            }
+        }
+
+        return [.. paths.Order(StringComparer.CurrentCultureIgnoreCase)];
+    }
+
+    /// <summary>One page of the account's connections for a list: search, protocol, folder (with its sub-folders), sort. Kinds this app does not open are left out.</summary>
+    public static PagedList<MatgateConnectionItem> Query(Guid accountId, ConnectionQuery query, string folder)
+    {
+        var search = query.Search.Trim();
+        var inside = CleanFolder(folder);
+        var items = (Library(accountId)?.Connections ?? []).Where(item => item.ProtocolKind is not null
+            && (query.Protocol is null || item.ProtocolKind == query.Protocol)
+            && (search.Length == 0 || LibraryService.Matches(item, search))
+            && (inside.Length == 0 || (CleanFolder(item.Folder) + "/").StartsWith(inside + "/", StringComparison.OrdinalIgnoreCase)));
+        items = query.Sort switch
+        {
+            ConnectionSort.Host => items.OrderBy(item => item.Host, StringComparer.OrdinalIgnoreCase),
+            ConnectionSort.Protocol => items.OrderBy(item => item.ProtocolKind).ThenBy(item => item.Name, StringComparer.CurrentCultureIgnoreCase),
+            _ => items.OrderBy(item => item.Name, StringComparer.CurrentCultureIgnoreCase),
+        };
+        var list = items.ToList();
+        if (query.Descending)
+        {
+            list.Reverse();
+        }
+
+        var pageSize = Math.Clamp(query.PageSize, 1, 500);
+        var page = Math.Clamp(query.Page, 1, Math.Max(1, (list.Count + pageSize - 1) / pageSize));
+        return new PagedList<MatgateConnectionItem>([.. list.Skip((page - 1) * pageSize).Take(pageSize)], list.Count, page, pageSize);
+    }
+
     /// <summary>
     /// Creates (<paramref name="matgateConnectionId"/> null) or changes a connection in the account's Matgate, then reads the library
     /// again. Matgate decides who may: creating needs "Verbindungen anlegen" (own) or "verwalten" (shared), changing "Bearbeiten".
-    /// Only what a connection is goes there - never a password.
+    /// A change sends only what differs from <paramref name="seen"/> - the connection as the person saw it (default: the library copy) -, so a stale copy
+    /// never overwrites what somebody else changed. A password or key goes to Matgate and nowhere else.
     /// </summary>
-    public static async Task<MatgateConnectionItem> SaveConnectionAsync(Guid accountId, Guid? matgateConnectionId, MatgateConnectionDraft draft, CancellationToken cancellationToken = default)
+    public static async Task<MatgateConnectionItem> SaveConnectionAsync(Guid accountId, Guid? matgateConnectionId, MatgateConnectionDraft draft, MatgateConnectionItem? seen = null, CancellationToken cancellationToken = default)
     {
         AccessPolicy.EnsureMatgateAllowed();
-        var checkedDraft = CheckDraft(draft);
+        AccessPolicy.EnsureConfigurationEditable();
         var account = Require(accountId);
+        seen ??= matgateConnectionId is { } known ? FindConnection(accountId, known) : null;
+        var checkedDraft = CheckLogin(CheckDraft(draft), account, seen);
         var token = ReadToken(account) ?? throw new BusinessException(F("Bitte zuerst bei „{0}“ anmelden.", "Please sign in at “{0}” first.", account.Name));
-        var body = new
+        var body = matgateConnectionId is null ? NewBody(checkedDraft) : ChangedBody(checkedDraft, seen);
+        if (body.Count == 0 && seen is not null)
         {
-            name = checkedDraft.Name,
-            protocol = checkedDraft.Protocol.MatgateName(),
-            host = checkedDraft.Host,
-            port = checkedDraft.Port,
-            userName = checkedDraft.UserName,
-            domain = checkedDraft.Protocol.HasDomain() ? checkedDraft.Domain : "",
-            folder = checkedDraft.Folder,
-            notes = checkedDraft.Notes,
-            keyboardLayout = checkedDraft.KeyboardLayout,
-            ignoreCertificate = checkedDraft.IgnoreCertificate,
-            shared = matgateConnectionId is null ? checkedDraft.Shared : (bool?)null,
-            url = checkedDraft.Protocol == ConnectionProtocol.Web ? checkedDraft.Url : null,
-            rootPath = checkedDraft.Protocol.KindOf() == ConnectionKind.Files ? checkedDraft.RootPath : null,
-            database = checkedDraft.Protocol.KindOf() == ConnectionKind.Database ? checkedDraft.Database : null,
-        };
+            return seen;
+        }
 
         MatgateConnectionItem saved;
         try
@@ -356,14 +415,63 @@ public static class MatgateService
         }
 
         Log.Info($"Matgate {accountId}: connection {saved.Id} {(matgateConnectionId is null ? "created" : "changed")}.");
+        if (seen is not null)
+        {
+            UpdateTakenOver(accountId, seen, saved);
+        }
+
         await RefreshQuietlyAsync(accountId, cancellationToken);
         return saved;
+    }
+
+    // A connection taken over from it follows the change made here: "Verbinden" in the lists opens that one. Only fields that were still the server's - what
+    // the person changed in the own library stays.
+    private static void UpdateTakenOver(Guid accountId, MatgateConnectionItem seen, MatgateConnectionItem saved)
+    {
+        if (seen.ProtocolKind is null || saved.ProtocolKind is null)
+        {
+            return;
+        }
+
+        try
+        {
+            var (before, now) = (AsConnection(accountId, seen), AsConnection(accountId, saved));
+            static T Follow<T>(T own, T before, T now) => Equals(own, before) ? now : own;
+            foreach (var own in LibraryService.Connections().Where(connection => connection.MatgateAccountId == accountId && connection.MatgateConnectionId == saved.Id).ToList())
+            {
+                var followed = own with
+                {
+                    Name = Follow(own.Name, before.Name, now.Name),
+                    Host = Follow(own.Host, before.Host, now.Host),
+                    Port = Follow(own.Port, before.Port, now.Port),
+                    UserName = Follow(own.UserName, before.UserName, now.UserName),
+                    Domain = Follow(own.Domain, before.Domain, now.Domain),
+                    Notes = Follow(own.Notes, before.Notes, now.Notes),
+                    IgnoreCertificate = Follow(own.IgnoreCertificate, before.IgnoreCertificate, now.IgnoreCertificate),
+                    KeyboardLayout = Follow(own.KeyboardLayout, before.KeyboardLayout, now.KeyboardLayout),
+                    Url = Follow(own.Url, before.Url, now.Url),
+                    RootPath = Follow(own.RootPath, before.RootPath, now.RootPath),
+                    Database = Follow(own.Database, before.Database, now.Database),
+                    // With credentials of its own it goes on signing in from here.
+                    SessionOnMatgate = own.CredentialId is null ? Follow(own.SessionOnMatgate, before.SessionOnMatgate, now.SessionOnMatgate) : own.SessionOnMatgate,
+                };
+                if (followed != own)
+                {
+                    LibraryService.SaveConnection(followed);
+                }
+            }
+        }
+        catch (BusinessException exception)
+        {
+            Log.Warning($"Matgate {accountId}: the connection taken over from {saved.Id} was not changed: {exception.Message}"); // it is saved on the server all the same
+        }
     }
 
     /// <summary>Deletes a connection in the account's Matgate ("Verwalten" on it), then reads the library again.</summary>
     public static async Task DeleteConnectionAsync(Guid accountId, Guid matgateConnectionId, CancellationToken cancellationToken = default)
     {
         AccessPolicy.EnsureMatgateAllowed();
+        AccessPolicy.EnsureConfigurationEditable();
         var account = Require(accountId);
         var token = ReadToken(account) ?? throw new BusinessException(F("Bitte zuerst bei „{0}“ anmelden.", "Please sign in at “{0}” first.", account.Name));
         try
@@ -383,21 +491,157 @@ public static class MatgateService
         await RefreshQuietlyAsync(accountId, cancellationToken);
     }
 
+    /// <summary>A copy of a connection for the form of a new one: "… (Kopie)" in the same folder, without its password, key or credentials (they never leave Matgate).</summary>
+    public static MatgateConnectionDraft CopyOf(MatgateConnectionItem item)
+    {
+        var name = item.Name + T(" (Kopie)", " (copy)");
+        return MatgateConnectionDraft.Of(item) with
+        {
+            Name = name.Length > 200 ? name[..200] : name,
+            UserName = item.UsesCredential ? "" : item.UserName,
+            Domain = item.UsesCredential ? "" : item.Domain,
+        };
+    }
+
+    // A new connection: everything the form has.
+    private static Dictionary<string, object?> NewBody(MatgateConnectionDraft draft)
+    {
+        var body = new Dictionary<string, object?>
+        {
+            ["name"] = draft.Name,
+            ["protocol"] = draft.Protocol.MatgateName(),
+            ["host"] = draft.Host,
+            ["port"] = draft.Port,
+            ["userName"] = draft.UserName,
+            ["domain"] = draft.Domain,
+            ["folder"] = draft.Folder,
+            ["notes"] = draft.Notes,
+            ["keyboardLayout"] = draft.KeyboardLayout,
+            ["ignoreCertificate"] = draft.IgnoreCertificate,
+            ["shared"] = draft.Shared,
+            ["url"] = draft.Protocol == ConnectionProtocol.Web ? draft.Url : null,
+            ["rootPath"] = draft.Protocol.KindOf() == ConnectionKind.Files ? draft.RootPath : null,
+            ["database"] = draft.Protocol.KindOf() == ConnectionKind.Database ? draft.Database : null,
+        };
+        AddLogin(body, draft);
+        return body;
+    }
+
+    // A change: only what differs from the connection the person saw; without it (gone from the copy) what the form has.
+    private static Dictionary<string, object?> ChangedBody(MatgateConnectionDraft draft, MatgateConnectionItem? seen)
+    {
+        if (seen is null)
+        {
+            var all = NewBody(draft);
+            all.Remove("shared");
+            return all;
+        }
+
+        var before = Cleaned(MatgateConnectionDraft.Of(seen));
+        var body = new Dictionary<string, object?>();
+        void Add(string field, object old, object now)
+        {
+            if (!Equals(old, now))
+            {
+                body[field] = now;
+            }
+        }
+
+        static int PortOf(MatgateConnectionDraft item) => item.Port == 0 ? RemoteConnection.DefaultPort(item.Protocol) : item.Port;
+
+        Add("name", before.Name, draft.Name);
+        Add("protocol", before.Protocol.MatgateName(), draft.Protocol.MatgateName());
+        if (draft.Protocol != ConnectionProtocol.Web) // a website: Matgate takes both from its address
+        {
+            Add("host", before.Host, draft.Host);
+            if (PortOf(before) != PortOf(draft))
+            {
+                body["port"] = draft.Port;
+            }
+        }
+
+        if (!seen.UsesCredential)
+        {
+            Add("userName", before.UserName, draft.UserName);
+            Add("domain", before.Domain, draft.Domain);
+        }
+
+        Add("folder", before.Folder, draft.Folder);
+        Add("notes", before.Notes, draft.Notes);
+        Add("keyboardLayout", before.KeyboardLayout, draft.KeyboardLayout);
+        Add("ignoreCertificate", before.IgnoreCertificate, draft.IgnoreCertificate);
+        Add("url", before.Url, draft.Url);
+        Add("rootPath", before.RootPath, draft.RootPath);
+        Add("database", before.Database, draft.Database);
+        AddLogin(body, draft);
+        return body;
+    }
+
+    private static void AddLogin(Dictionary<string, object?> body, MatgateConnectionDraft draft)
+    {
+        if (draft.Password is not null)
+        {
+            body["password"] = draft.Password;
+        }
+
+        if (draft.PrivateKey is not null)
+        {
+            body["privateKey"] = draft.PrivateKey;
+        }
+    }
+
+    // Password and key: only for a Matgate that takes them, never beside stored credentials; the key as SshKeys reads it (which is how Matgate reads it).
+    private static MatgateConnectionDraft CheckLogin(MatgateConnectionDraft draft, MatgateAccount account, MatgateConnectionItem? seen)
+    {
+        var cleaned = draft.Protocol.HasKeyFile() ? draft : draft with { PrivateKey = null };
+        if (cleaned.Password is null && cleaned.PrivateKey is null)
+        {
+            return cleaned;
+        }
+
+        var field = cleaned.Password is not null ? nameof(MatgateConnectionDraft.Password) : nameof(MatgateConnectionDraft.PrivateKey);
+        if (seen?.UsesCredential == true)
+        {
+            throw new BusinessException(CredentialRefusal, field);
+        }
+
+        if (!TakesLogin(account.Id))
+        {
+            throw new BusinessException(F("„{0}“ nimmt Passwort und Schlüssel erst ab Version 0.103 von hier an.", "“{0}” takes a password and key from here only from version 0.103 on.", account.Name), field);
+        }
+
+        if (cleaned.Password is { Length: > MaxPasswordLength })
+        {
+            throw new BusinessException(F("Das Passwort ist zu lang (höchstens {0} Zeichen).", "The password is too long (at most {0} characters).", MaxPasswordLength), nameof(MatgateConnectionDraft.Password));
+        }
+
+        return cleaned.PrivateKey is { Length: > 0 } key ? cleaned with { PrivateKey = SshKeys.Check(key) } : cleaned;
+    }
+
+    private static string CredentialRefusal =>
+        T("Diese Verbindung nutzt Zugangsdaten des Servers. Ändere sie dort.", "This connection uses credentials of the server. Change them there.");
+
+    private static string CleanFolder(string folder) =>
+        string.Join('/', folder.Replace('\\', '/').Split('/', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+
+    // The fields as they go to Matgate: trimmed, and empty where the protocol has no such thing.
+    private static MatgateConnectionDraft Cleaned(MatgateConnectionDraft draft) => draft with
+    {
+        Name = draft.Name.Trim(),
+        Host = draft.Host.Trim(),
+        UserName = draft.UserName.Trim(),
+        Domain = draft.Protocol.HasDomain() ? draft.Domain.Trim() : "",
+        Url = draft.Protocol == ConnectionProtocol.Web ? LibraryService.WebAddress(draft.Url) : "",
+        RootPath = draft.Protocol.KindOf() == ConnectionKind.Files ? draft.RootPath.Trim() : "",
+        Database = draft.Protocol.KindOf() == ConnectionKind.Database ? draft.Database.Trim() : "",
+        Folder = CleanFolder(draft.Folder),
+        Notes = draft.Notes.Trim(),
+    };
+
     /// <summary>The checks of the form, before anything goes to Matgate (Matgate checks again).</summary>
     public static MatgateConnectionDraft CheckDraft(MatgateConnectionDraft draft)
     {
-        var cleaned = draft with
-        {
-            Name = draft.Name.Trim(),
-            Host = draft.Host.Trim(),
-            UserName = draft.UserName.Trim(),
-            Domain = draft.Protocol.HasDomain() ? draft.Domain.Trim() : "",
-            Url = draft.Protocol == ConnectionProtocol.Web ? LibraryService.WebAddress(draft.Url) : "",
-            RootPath = draft.Protocol.KindOf() == ConnectionKind.Files ? draft.RootPath.Trim() : "",
-            Database = draft.Protocol.KindOf() == ConnectionKind.Database ? draft.Database.Trim() : "",
-            Folder = string.Join('/', draft.Folder.Replace('\\', '/').Split('/', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)),
-            Notes = draft.Notes.Trim(),
-        };
+        var cleaned = Cleaned(draft);
         if (!Enum.IsDefined(cleaned.Protocol))
         {
             throw new BusinessException(T("Dieses Protokoll gibt es nicht.", "This protocol does not exist."), nameof(MatgateConnectionDraft.Protocol));
@@ -470,6 +714,12 @@ public static class MatgateService
             "port" => nameof(MatgateConnectionDraft.Port),
             "protocol" => nameof(MatgateConnectionDraft.Protocol),
             "userName" => nameof(MatgateConnectionDraft.UserName),
+            "domain" => nameof(MatgateConnectionDraft.Domain),
+            "password" => nameof(MatgateConnectionDraft.Password),
+            "privateKey" => nameof(MatgateConnectionDraft.PrivateKey),
+            "url" => nameof(MatgateConnectionDraft.Url),
+            "rootPath" => nameof(MatgateConnectionDraft.RootPath),
+            "database" => nameof(MatgateConnectionDraft.Database),
             "folder" => nameof(MatgateConnectionDraft.Folder),
             "notes" => nameof(MatgateConnectionDraft.Notes),
             _ => null,
@@ -478,11 +728,13 @@ public static class MatgateService
         {
             (HttpStatusCode.Forbidden, _) => F("Das darfst du in „{0}“ nicht (dafür braucht es dort die passenden Rechte).", "You may not do that in “{0}” (it needs the right permissions there).", account.Name),
             (HttpStatusCode.NotFound, _) => F("Diese Verbindung gibt es in „{0}“ nicht (mehr).", "This connection does not exist in “{0}” (any more).", account.Name),
+            (_, "credential") => CredentialRefusal,
+            (_, "invalid") when problem?.Field == "privateKey" => T("Der Server kann diesen privaten Schlüssel nicht lesen.", "The server cannot read this private key."),
             (_, "required") => T("Bitte ausfüllen.", "Please fill in."),
             (_, "too_long") => T("Das ist zu lang.", "That is too long."),
             (_, "invalid") => T("Das ist ungültig.", "That is not valid."),
             (_, "protocol_fixed") => T("Das Protokoll einer Verbindung lässt sich auf dem MatGate-Server nicht ändern.", "The protocol of a connection cannot be changed on the MatGate server."),
-            (_, "protocol") => T("Der MatGate-Server nimmt hier nur Remote Desktop, VNC und SSH an.", "The MatGate server only takes Remote Desktop, VNC and SSH here."),
+            (_, "protocol") => T("Dieses Protokoll nimmt der MatGate-Server nicht an.", "The MatGate server does not take this protocol."),
             _ => F("Der MatGate-Server hat das nicht angenommen ({0}).", "The MatGate server did not accept that ({0}).", (int)response.StatusCode),
         };
         throw new BusinessException(message, field);

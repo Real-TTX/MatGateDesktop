@@ -79,7 +79,7 @@ internal static class UpdateCoordinator
         try
         {
             var result = await CheckAsync();
-            if (result is { IsUpdateAvailable: true, Manifest: { } manifest } && settings.InstallUpdatesAutomatically)
+            if (result is { IsUpdateAvailable: true, Manifest: { } manifest } && settings.InstallUpdatesAutomatically && UpdateService.MayInstallAutomatically(manifest))
             {
                 await InstallOrWaitAsync(manifest);
             }

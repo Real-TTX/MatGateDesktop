@@ -93,6 +93,56 @@ public sealed partial class MatgateEndToEndTests
         Assert.False(MatgateService.Find(account.Id)!.IsSignedIn);
     }
 
+    /// <summary>Writing back alone, without a test desktop: every kind, the login set, kept and removed (a Matgate from 0.103 on).</summary>
+    [AvaloniaFact]
+    public void Connections_of_a_real_Matgate_are_created_changed_and_deleted()
+    {
+        if (Server is null)
+        {
+            return; // opt-in
+        }
+
+        using var data = new TestData();
+        var account = MatgateService.Save(new MatgateAccount { Name = "Matgate Test", ServerUrl = Server });
+        Wait(MatgateService.SignInAsync(account.Id, url => _ = Task.Run(() => AllowInBrowserAsync(url))), TimeSpan.FromSeconds(60));
+        Wait(MatgateService.RefreshLibraryAsync(account.Id), TimeSpan.FromSeconds(30));
+        Assert.True(MatgateService.TakesLogin(account.Id));
+
+        var key = System.Security.Cryptography.RSA.Create(2048).ExportRSAPrivateKeyPem();
+        foreach (var protocol in Enum.GetValues<ConnectionProtocol>().Where(protocol => protocol != ConnectionProtocol.Desk))
+        {
+            var kind = protocol.KindOf();
+            var draft = new MatgateConnectionDraft
+            {
+                Name = $"E2E {protocol}", Protocol = protocol, Host = "host.example.com", Port = 4711, UserName = "anna", Folder = "E2E/Äpfel", Notes = "Notiz",
+                IgnoreCertificate = protocol == ConnectionProtocol.Rdp, Password = "Pa55 wort-äöü ",
+                PrivateKey = protocol is ConnectionProtocol.Ssh or ConnectionProtocol.Sftp ? key : null,
+                Url = kind == ConnectionKind.Web ? "https://intranet.example.com/a" : "", RootPath = kind == ConnectionKind.Files ? "/daten" : "",
+                Database = kind == ConnectionKind.Database ? "shop" : "",
+            };
+            var create = MatgateService.SaveConnectionAsync(account.Id, null, draft);
+            Wait(create, TimeSpan.FromSeconds(15));
+            var made = Item(create.Result.Id);
+            Assert.True(made.HasPassword, protocol.ToString());
+            Assert.Equal(draft.PrivateKey is not null, made.HasPrivateKey);
+            Assert.Equal(("E2E/Äpfel", "Notiz", draft.Url, draft.RootPath, draft.Database), (made.Folder, made.Notes, made.Url, made.RootPath, made.Database));
+
+            var renamed = MatgateConnectionDraft.Of(made) with { Name = $"E2E {protocol} neu", Folder = "E2E/Anders" };
+            Wait(MatgateService.SaveConnectionAsync(account.Id, made.Id, renamed, made), TimeSpan.FromSeconds(15));
+            var changed = Item(made.Id);
+            Assert.Equal((renamed.Name, "E2E/Anders", made.Host, made.Port), (changed.Name, changed.Folder, changed.Host, changed.Port));
+            Assert.True(changed.HasPassword, "an ordinary change keeps the login");
+            Assert.Equal(made.HasPrivateKey, changed.HasPrivateKey);
+
+            Wait(MatgateService.SaveConnectionAsync(account.Id, made.Id, MatgateConnectionDraft.Of(changed) with { Password = "", PrivateKey = changed.HasPrivateKey ? "" : null }, changed), TimeSpan.FromSeconds(15));
+            Assert.False(Item(made.Id).HasPassword || Item(made.Id).HasPrivateKey);
+            Wait(MatgateService.DeleteConnectionAsync(account.Id, made.Id), TimeSpan.FromSeconds(15));
+            Assert.DoesNotContain(MatgateService.Library(account.Id)!.Connections, item => item.Id == made.Id);
+        }
+
+        MatgateConnectionItem Item(Guid id) => MatgateService.Library(account.Id)!.Connections.Single(item => item.Id == id);
+    }
+
     // What a person does in the browser: signs in to Matgate, presses "Zulassen"; the browser follows back to MatGate.
     private static async Task AllowInBrowserAsync(string authorizeUrl)
     {

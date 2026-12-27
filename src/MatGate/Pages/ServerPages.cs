@@ -223,8 +223,8 @@ public sealed class ServersPage : UserControl
 
 /// <summary>
 /// Add / edit a server. Tabs: Allgemein (name, address - a new one is asked what it is: MatGate server, MatDesk or neither -, what it is, the sign-in of its
-/// parts) | Verbindungen (a MatGate server's library: Verbinden, In Bibliothek übernehmen, Neu auf dem Server, Bearbeiten, Aktualisieren - as far as the server
-/// allows; deleting on <see cref="MatgateConnectionForm"/>). Buttons: Speichern, Anmelden/Abmelden, Prüfen, Im Browser öffnen, Zurück … Entfernen.
+/// parts) | Verbindungen (a MatGate server's library: Verbinden, Neu auf dem Server, Bearbeiten, Duplizieren, In Bibliothek übernehmen, Aktualisieren … Löschen - as far as
+/// the server allows; the same as <see cref="ServerConnectionsPage"/>). Buttons: Speichern, Anmelden/Abmelden, Prüfen, Im Browser öffnen, Zurück … Entfernen.
 /// </summary>
 public sealed class ServerForm : UserControl
 {
@@ -244,8 +244,11 @@ public sealed class ServerForm : UserControl
     private readonly Button _reload = Ui.Button("refresh", T("Aktualisieren", "Refresh"));
     private readonly Button _newInMatgate = Ui.Button("plus", T("Neu auf dem Server", "New on the server"));
     private readonly Button _editInMatgate = Ui.Button("edit", T("Bearbeiten", "Edit"));
+    private readonly Button _duplicateInMatgate = Ui.Button("copy", T("Duplizieren", "Duplicate"));
+    private readonly Button _deleteInMatgate = Ui.Button("trash", T("Löschen", "Delete"), "MatButton.Danger");
     private readonly TabItem _connectionsTab;
     private ServerSource? _existing;
+    private MatgateLibrary? _shownLibrary;
 
     public ServerForm()
     {
@@ -271,7 +274,8 @@ public sealed class ServerForm : UserControl
             .AddColumn(T("Eigene", "Own"), "120", item => DataTable<MatgateConnectionItem>.TextCell(Account is { } account && MatgateService.TakenOver(account.Id, item.Id) is not null ? T("übernommen", "taken over") : "–", "Mat.TextMuted"));
         _connections.SelectionChanged += (_, _) => ApplyLibraryButtons();
         _connections.ItemActivated += async (_, item) => await ConnectAsync(item);
-        var libraryActions = new ActionBar { Children = { _connect, _takeOver, _newInMatgate, _editInMatgate, _reload } };
+        var libraryActions = new ActionBar { Children = { _connect, _newInMatgate, _editInMatgate, _duplicateInMatgate, _takeOver, _reload, _deleteInMatgate } };
+        ActionBar.SetSeparated(_deleteInMatgate, true);
         libraryActions.ServeAsMenuOf(_connections.List);
         ToolTip.SetTip(_takeOver, T("In die eigene Bibliothek übernehmen", "Take over into your own library"));
         EditLayout.ColumnOf(_connectionsTab).Children.AddRange([_libraryState, _connections, libraryActions]);
@@ -287,6 +291,20 @@ public sealed class ServerForm : UserControl
             if (Account is { } account && _connections.SelectedItem is { } item)
             {
                 Ui.MainOf(this)?.ShowMatgateConnectionForm(account.Id, item.Id);
+            }
+        };
+        _duplicateInMatgate.Click += (_, _) =>
+        {
+            if (Account is { } account && _connections.SelectedItem is { } item)
+            {
+                Ui.MainOf(this)?.DuplicateOnServer(account.Id, item);
+            }
+        };
+        _deleteInMatgate.Click += async (_, _) =>
+        {
+            if (Account is { } account && _connections.SelectedItem is { } item)
+            {
+                await MatgateConnectionForm.DeleteAsync(this, account.Id, item, ShowLibraryMessage);
             }
         };
         _connect.Click += async (_, _) =>
@@ -342,6 +360,8 @@ public sealed class ServerForm : UserControl
             }
         };
         Content = _layout;
+        // The table follows the library: a connection saved in its form, deleted in the tree, or read again in the background.
+        Ui.WhileShown(this, () => SettingsService.Changed += OnSettingsChanged, () => SettingsService.Changed -= OnSettingsChanged, ShowChangedLibrary);
     }
 
     public Action<string?>? Closed { get; set; }
@@ -527,9 +547,20 @@ public sealed class ServerForm : UserControl
         return saved;
     }
 
+    private void OnSettingsChanged(object? sender, AppSettings settings) => Ui.Post(ShowChangedLibrary);
+
+    private void ShowChangedLibrary()
+    {
+        if (_existing is { } source && ServerSources.Find(source.Id) is { HasLibrary: true, Matgate: { } account } now && !ReferenceEquals(MatgateService.Library(account.Id), _shownLibrary))
+        {
+            _existing = now;
+            ShowLibrary();
+        }
+    }
+
     private void ShowLibrary()
     {
-        var library = _existing is { HasLibrary: true, Matgate: { } account } ? MatgateService.Library(account.Id) : null;
+        var library = _shownLibrary = _existing is { HasLibrary: true, Matgate: { } account } ? MatgateService.Library(account.Id) : null;
         _connections.SetItems(library?.Connections ?? [], item => item.Id);
         _connections.EmptyText = library is null ? T("Noch nicht gelesen – „Aktualisieren“ holt die Verbindungen.", "Not read yet – “Refresh” fetches the connections.") : T("Der MatGate-Server gibt dir keine Remote-Desktops oder Terminals.", "The MatGate server gives you no remote desktops or terminals.");
         _libraryState.Text = library is null
@@ -547,9 +578,12 @@ public sealed class ServerForm : UserControl
             && (Account is not { } account || MatgateService.TakenOver(account.Id, item.Id) is null);
         _reload.IsEnabled = _existing?.HasLibrary == true;
         // What Matgate allows this user: create (own or shared), change ("Bearbeiten"), delete ("Verwalten").
-        _newInMatgate.IsVisible = library?.User.CanCreate == true;
-        _editInMatgate.IsEnabled = item?.CanEdit == true;
-        _editInMatgate.IsVisible = library?.Connections.Any(connection => connection.CanEdit) == true;
+        _newInMatgate.IsVisible = _duplicateInMatgate.IsVisible = Account is { } current && MatgateService.CanCreate(current.Id);
+        _duplicateInMatgate.IsEnabled = item is { IsWatchOnly: false, ProtocolKind: not null };
+        _editInMatgate.IsEnabled = item is not null && MatgateService.CanEdit(item);
+        _editInMatgate.IsVisible = library?.Connections.Any(MatgateService.CanEdit) == true;
+        _deleteInMatgate.IsEnabled = item is not null && MatgateService.CanDelete(item);
+        _deleteInMatgate.IsVisible = library?.Connections.Any(MatgateService.CanDelete) == true;
     }
 
     private async Task ConnectAsync(MatgateConnectionItem item)
