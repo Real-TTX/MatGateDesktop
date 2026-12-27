@@ -17,7 +17,8 @@ namespace MatGate.Controls;
 /// The library as a tree, the upper part of MatGate's menu (<see cref="LibraryNav"/>): folders (open and closed like in Explorer, the number of
 /// connections beside a folder) with their connections, the ones without a folder below them. A click on a folder shows its connections
 /// (<see cref="FolderChosen"/>) and opens it, the chevron opens and closes it; a double click (or Enter) connects; the right mouse button has what
-/// the item can do. Search above, "Neue Verbindung" and "Neuer Ordner" in its head (in the chosen folder), <see cref="Above"/> between the
+/// the item can do, F2 edits and Del deletes. The folders and connections of a MatGate server have the same, as far as the server allows it
+/// (their folders open <see cref="ServerConnectionsPage"/>). Search above, "Neue Verbindung" and "Neuer Ordner" in its head (in the chosen folder), <see cref="Above"/> between the
 /// search and the tree. The open folders are remembered (<see cref="SettingsService.Remember"/>). Several trees may exist (no static state).
 /// </summary>
 public sealed class ConnectionTree : UserControl
@@ -83,11 +84,10 @@ public sealed class ConnectionTree : UserControl
                 return;
             }
 
-            // The chevron opens and closes; the rest of the row of an own folder shows the folder (and opens it), of a server its page (and opens
-            // it). "Verbindungen" of a server and its folders open and close with a click anywhere.
+            // The chevron opens and closes; the rest of the row shows the folder - an own one, one of a server, a server's "Verbindungen" - or the
+            // server's page, and opens it.
             var onChevron = e.GetPosition(content).X < (row.Depth * Indent) + 18;
-            var showsPage = row.Folder is not null || row.Source is not null;
-            if (onChevron || !row.IsExpanded || !showsPage)
+            if (onChevron || !row.IsExpanded)
             {
                 Toggle(row);
             }
@@ -105,6 +105,10 @@ public sealed class ConnectionTree : UserControl
             {
                 Ui.MainOf(this)?.ShowServerForm(source.Id);
             }
+            else if (row.MatgateAccountId is { } accountId)
+            {
+                Ui.MainOf(this)?.ShowServerConnections(accountId, row.MatgatePath);
+            }
         };
         _list.DoubleTapped += async (_, e) =>
         {
@@ -121,7 +125,7 @@ public sealed class ConnectionTree : UserControl
         // Tunnel: the list itself would take Left / Right before a bubbling handler sees them.
         _list.AddHandler(KeyDownEvent, async (_, e) => await OnKeyAsync(e), Avalonia.Interactivity.RoutingStrategies.Tunnel);
         _search.TextChanged += (_, _) => Refresh();
-        _newConnection.Click += (_, _) => Ui.MainOf(this)?.ShowConnectionForm(null, SelectedFolder);
+        _newConnection.Click += (_, _) => NewConnection();
         _newFolder.Click += (_, _) => Ui.MainOf(this)?.ShowFolderForm(null, SelectedFolder);
 
         var title = Ui.Text(T("Bibliothek", "Library"), "MatText.SectionTitle");
@@ -182,6 +186,19 @@ public sealed class ConnectionTree : UserControl
         _ => null,
     };
 
+    /// <summary>"Neue Verbindung" goes where the chosen item is: into its folder, on this computer or on its server (when that allows it).</summary>
+    private void NewConnection()
+    {
+        var account = Selected?.MatgateAccountId ?? Selected?.Matgate?.Id;
+        if (Selected is { } row && account is { } accountId && MatgateService.CanCreate(accountId))
+        {
+            Ui.MainOf(this)?.ShowMatgateConnectionForm(accountId, null, row.MatgateItem?.Folder ?? row.MatgatePath);
+            return;
+        }
+
+        Ui.MainOf(this)?.ShowConnectionForm(null, SelectedFolder);
+    }
+
     /// <summary>Opens or closes a folder.</summary>
     public void Toggle(LibraryTreeRow row)
     {
@@ -240,6 +257,28 @@ public sealed class ConnectionTree : UserControl
         }
 
         Refresh(LibraryTreeRow.DeskViewId(sourceId, view));
+    }
+
+    /// <summary>Opens a MatGate server down to one of its folders and chooses it ("Verbindungen" without one), or the connection <paramref name="connectionId"/> in it.</summary>
+    public void ChooseServer(Guid accountId, string folder, Guid? connectionId = null)
+    {
+        var root = LibraryTreeRow.LibraryRootId(accountId);
+        var chain = new List<Guid> { ServerSources.Find(accountId)?.Id ?? accountId, root };
+        var path = "";
+        foreach (var name in folder.Split('/', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            path = path.Length > 0 ? path + "/" + name : name;
+            chain.Add(LibraryTreeRow.MatgateFolderId(accountId, path));
+        }
+
+        // The chosen one itself stays as it is, open or closed.
+        var chosen = connectionId ?? chain[^1];
+        if (chain.Where(id => id != chosen).Count(_expanded.Add) > 0)
+        {
+            RememberExpanded();
+        }
+
+        Refresh(chosen);
     }
 
     private int IndexOf(Guid id) => _rows.ToList().FindIndex(row => row.Id == id);
@@ -345,9 +384,13 @@ public sealed class ConnectionTree : UserControl
                 e.Handled = true;
                 Ui.MainOf(this)?.ShowServerForm(null);
                 break;
-            case Key.F2 when !AccessPolicy.IsConfigurationLocked && (row.Folder is not null || row.Connection is not null || row.Source is not null || row.MatgateItem is { CanEdit: true }):
+            case Key.F2 when !AccessPolicy.IsConfigurationLocked && (row.Folder is not null || row.Connection is not null || row.Source is not null || (row.MatgateItem is { } own && MatgateService.CanEdit(own))):
                 e.Handled = true;
                 Edit(row);
+                break;
+            case var _ when Ui.IsDelete(e) && !AccessPolicy.IsConfigurationLocked && (row.Folder is not null || row.Connection is not null || (row.MatgateItem is { } gone && MatgateService.CanDelete(gone))):
+                e.Handled = true;
+                await DeleteAsync(row);
                 break;
         }
     }
@@ -368,6 +411,26 @@ public sealed class ConnectionTree : UserControl
                 break;
             case { MatgateItem: { } item, MatgateAccountId: { } accountId }:
                 main?.ShowMatgateConnectionForm(accountId, item.Id);
+                break;
+        }
+    }
+
+    private async Task DeleteAsync(LibraryTreeRow row)
+    {
+        switch (row)
+        {
+            case { Folder: { } folder }:
+                await FolderForm.DeleteAsync(this, folder, Show);
+                break;
+            case { Connection: { } connection }:
+                await ConnectionForm.DeleteAsync(this, connection, Show);
+                break;
+            case { MatgateItem: { } item, MatgateAccountId: { } accountId }:
+                await MatgateConnectionForm.DeleteAsync(this, accountId, item, (text, severity) =>
+                {
+                    Ui.MainOf(this)?.ShowServerConnections(accountId, item.Folder);
+                    Ui.MainOf(this)?.ServerConnectionsPage.ShowMessage(text, severity);
+                });
                 break;
         }
     }
@@ -469,7 +532,7 @@ public sealed class ConnectionTree : UserControl
                 items.Add(Item("folder", T("Neuer Unterordner", "New subfolder"), () => main()?.ShowFolderForm(null, folder.Id)));
                 items.Add(new Separator());
                 items.Add(Item("edit", T("Ordner bearbeiten", "Edit folder"), () => main()?.ShowFolderForm(folder.Id)));
-                items.Add(Item("trash", T("Ordner löschen …", "Delete folder …"), async () => await FolderForm.DeleteAsync(this, folder, Show)));
+                items.Add(Item("trash", T("Ordner löschen …", "Delete folder …"), async () => await DeleteAsync(row)));
             }
         }
         else if (row.Connection is { } connection)
@@ -482,7 +545,7 @@ public sealed class ConnectionTree : UserControl
                 items.Add(Item("star", connection.IsFavorite ? T("Aus den Favoriten nehmen", "Remove from favorites") : T("Zu den Favoriten", "Add to favorites"),
                     () => Run(() => LibraryService.SetFavorite(connection.Id, !connection.IsFavorite))));
                 items.Add(new Separator());
-                items.Add(Item("trash", T("Löschen …", "Delete …"), async () => await ConnectionForm.DeleteAsync(this, connection, Show)));
+                items.Add(Item("trash", T("Löschen …", "Delete …"), async () => await DeleteAsync(row)));
             }
         }
 
@@ -493,9 +556,13 @@ public sealed class ConnectionTree : UserControl
                 items.Add(Item("refresh", T("Aktualisieren", "Refresh"), async () => await RefreshSourceAsync(source)));
             }
 
-            if (source is { HasLibrary: true, Matgate: { } account } && MatgateService.Library(account.Id)?.User is { CanCreate: true })
+            if (source is { HasLibrary: true, Matgate: { } account })
             {
-                items.Add(Item("plus", T("Neu auf dem MatGate-Server …", "New on the MatGate server …"), () => main()?.ShowMatgateConnectionForm(account.Id, null)));
+                items.Add(Item("monitor", T("Verbindungen zeigen", "Show connections"), () => main()?.ShowServerConnections(account.Id)));
+                if (MatgateService.CanCreate(account.Id))
+                {
+                    items.Add(Item("plus", T("Neue Verbindung hier", "New connection here"), () => main()?.ShowMatgateConnectionForm(account.Id, null)));
+                }
             }
 
             if (source.HasDesk)
@@ -526,18 +593,35 @@ public sealed class ConnectionTree : UserControl
         else if (row is { MatgateItem: { } item, MatgateAccountId: { } accountId })
         {
             items.Add(Item(item.IsWatchOnly ? "eye" : "play", item.IsWatchOnly ? T("Ansehen", "View") : T("Verbinden", "Connect"), async () => await ConnectAsync(accountId, item)));
-            if (item.CanEdit)
+            if (MatgateService.CanEdit(item))
             {
-                items.Add(Item("edit", T("Auf dem MatGate-Server bearbeiten …", "Edit on the MatGate server …"), () => main()?.ShowMatgateConnectionForm(accountId, item.Id)));
+                items.Add(Item("edit", T("Bearbeiten", "Edit"), () => Edit(row)));
+            }
+
+            if (!item.IsWatchOnly && MatgateService.CanCreate(accountId))
+            {
+                items.Add(Item("copy", T("Duplizieren", "Duplicate"), () => main()?.DuplicateOnServer(accountId, item)));
             }
 
             if (!locked && !item.IsWatchOnly && MatgateService.TakenOver(accountId, item.Id) is null)
             {
                 items.Add(Item("download", T("In die eigene Bibliothek übernehmen", "Take over into your own library"), () => Run(() => MatgateService.TakeOver(accountId, item.Id))));
             }
+
+            if (MatgateService.CanDelete(item))
+            {
+                items.Add(new Separator());
+                items.Add(Item("trash", T("Löschen …", "Delete …"), async () => await DeleteAsync(row)));
+            }
         }
         else if (row.MatgateAccountId is { } folderAccount)
         {
+            items.Add(Item("monitor", T("Verbindungen zeigen", "Show connections"), () => main()?.ShowServerConnections(folderAccount, row.MatgatePath)));
+            if (MatgateService.CanCreate(folderAccount))
+            {
+                items.Add(Item("plus", T("Neue Verbindung hier", "New connection here"), () => main()?.ShowMatgateConnectionForm(folderAccount, null, row.MatgatePath)));
+            }
+
             items.Add(Item("refresh", T("Aktualisieren", "Refresh"), async () => await RefreshMatgateAsync(folderAccount)));
         }
 

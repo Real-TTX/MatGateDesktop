@@ -34,6 +34,10 @@ public static class Protocols
         _ => "RDP",
     };
 
+    /// <summary>The address of a connection of a server, written the same way.</summary>
+    public static string Address(MatgateConnectionItem item) =>
+        Address(new RemoteConnection { Protocol = item.ProtocolKind ?? ConnectionProtocol.Rdp, Host = item.Host, Port = item.Port, Url = item.Url });
+
     /// <summary>"server.example.com" or "server.example.com:3390" (the port only when it is not the protocol's own).</summary>
     public static string Address(RemoteConnection connection) =>
         connection.Protocol == ConnectionProtocol.Desk ? Mat.Remote.Contracts.Desk.DeskApi.FormatId(connection.Host) :

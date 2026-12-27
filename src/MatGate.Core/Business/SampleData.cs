@@ -43,7 +43,7 @@ public static class SampleData
         MatgateService.Save(new MatgateAccount { Id = MatgateAccountId, Name = "MatGate Büro", ServerUrl = "https://matgate.example.com", UserName = "anna" });
         SettingsService.UpdateMatgateAccounts(list => [.. list.Select(account => account with
         {
-            LastChecked = now.AddHours(-2), LastVersion = "0.84.0", DeviceId = MatgateDeviceId, DisplayName = "Anna Schmidt", LibraryFetched = now.AddMinutes(-4),
+            LastChecked = now.AddHours(-2), LastVersion = "0.103.0", DeviceId = MatgateDeviceId, DisplayName = "Anna Schmidt", LibraryFetched = now.AddMinutes(-4),
         })]);
         MatgateStore.Write(MatgateAccountId, new MatgateLibrary
         {
@@ -52,10 +52,10 @@ public static class SampleData
             Folders = [new() { Path = "Kunden", Name = "Kunden" }, new() { Path = "Kunden/Müller GmbH", Name = "Müller GmbH", Parent = "Kunden" }, new() { Path = "Rechenzentrum", Name = "Rechenzentrum" }],
             Connections =
             [
-                new() { Id = MatgateErpId, Name = "ERP Müller", Protocol = "rdp", Host = "erp.mueller-gmbh.de", Port = 3390, UserName = "support", Domain = "MUELLER", Folder = "Kunden/Müller GmbH", Level = "Connect", KeyboardLayout = "de-de-qwertz", HasStoredLogin = true },
-                new() { Id = MatgateSqlId, Name = "SQL-Server", Protocol = "rdp", Host = "sql01.rz.local", Port = 3389, Folder = "Rechenzentrum", Level = "Manage", KeyboardLayout = "de-de-qwertz", IsPrivate = true, CanDelete = true },
+                new() { Id = MatgateErpId, Name = "ERP Müller", Protocol = "rdp", Host = "erp.mueller-gmbh.de", Port = 3390, UserName = "support", Domain = "MUELLER", Folder = "Kunden/Müller GmbH", Level = "Connect", KeyboardLayout = "de-de-qwertz", HasStoredLogin = true, CredentialName = "Support Müller" },
+                new() { Id = MatgateSqlId, Name = "SQL-Server", Protocol = "rdp", Host = "sql01.rz.local", Port = 3389, UserName = "administrator", HasStoredLogin = true, HasPassword = true, Folder = "Rechenzentrum", Level = "Manage", KeyboardLayout = "de-de-qwertz", IsPrivate = true, CanDelete = true },
                 new() { Id = MatgateWatchId, Name = "Leitstand", Protocol = "vnc", Host = "leitstand.rz.local", Port = 5900, Folder = "Rechenzentrum", Level = "ReadOnly", HasStoredLogin = true },
-                new() { Id = MatgateGitId, Name = "Git", Protocol = "ssh", Host = "git.rz.local", Port = 22, UserName = "git", Folder = "Rechenzentrum", Level = "Connect" },
+                new() { Id = MatgateGitId, Name = "Git", Protocol = "ssh", Host = "git.rz.local", Port = 22, UserName = "git", Folder = "Rechenzentrum", Level = "Edit", HasStoredLogin = true, HasPrivateKey = true },
             ],
         });
 
@@ -136,7 +136,7 @@ public static class SampleData
             },
             new DeskAccount
             {
-                Id = MatgateDeskAccountId, Name = "MatGate Büro", ServerUrl = "https://matgate.example.com", Kind = "matgate", Version = "0.84.0", Features = Mat.Remote.Contracts.Desk.DeskApi.Features, LastChecked = now.AddHours(-2),
+                Id = MatgateDeskAccountId, Name = "MatGate Büro", ServerUrl = "https://matgate.example.com", Kind = "matgate", Version = "0.103.0", Features = Mat.Remote.Contracts.Desk.DeskApi.Features, LastChecked = now.AddHours(-2),
                 UserName = "anna", DisplayName = "Anna Schmidt", DeviceId = MatgateDeskDeviceId,
                 ProtectedToken = TokenStore.Save(MatgateDeskAccountId.ToString("D"), DeskServer.Token, SecretKind.Desk),
             },

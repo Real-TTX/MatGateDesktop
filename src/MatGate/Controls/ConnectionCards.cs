@@ -140,6 +140,71 @@ public static class ConnectionCards
         return tile;
     }
 
+    /// <summary>A connection of a MatGate server as one line: as <see cref="Row(RemoteConnection, Action{string}, Control?)"/>, with its folder there; an eye when it may only be watched.</summary>
+    public static Control Row(MatgateConnectionItem item, Control? end = null)
+    {
+        var folder = Column(item.Folder.Replace("/", " › "), 220);
+        var row = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto,Auto,Auto,Auto"), MinHeight = 36 };
+        row.Children.Add(new KindSign(item.ProtocolKind ?? ConnectionProtocol.Rdp, 32));
+        row.Children.Add(Ui.Cell(NameAndAddress(item.Name, Details(item, true)), 0, 1));
+        row.Children.Add(Ui.Cell(new Border { Width = 96, Child = Badge(item.ProtocolKind ?? ConnectionProtocol.Rdp) }, 0, 2));
+        row.Children.Add(Ui.Cell(folder, 0, 3));
+        row.Children.Add(Ui.Cell(new Border { Width = 80, Child = State(item) }, 0, 4));
+        if (end is not null)
+        {
+            row.Children.Add(Ui.Cell(end, 0, 5));
+        }
+
+        row.SizeChanged += (_, e) => folder.IsVisible = e.NewSize.Width >= WideRow;
+        ToolTip.SetTip(row, item.Notes.Length > 0 ? item.Notes : null);
+        return row;
+    }
+
+    /// <summary>A connection of a MatGate server as a tile.</summary>
+    public static Control Tile(MatgateConnectionItem item, Control? end = null)
+    {
+        var foot = new DockPanel { Margin = new Thickness(0, 12, 0, 0), MinHeight = 26 };
+        foot.Children.Add(Ui.Docked(Badge(item.ProtocolKind ?? ConnectionProtocol.Rdp), Dock.Left));
+        if (end is not null)
+        {
+            foot.Children.Add(Ui.Docked(end, Dock.Right));
+        }
+
+        var state = State(item) ?? Muted(item.Folder.Replace("/", " › "));
+        state.HorizontalAlignment = HorizontalAlignment.Right;
+        state.Margin = new Thickness(8, 0, end is null ? 4 : 8, 0);
+        foot.Children.Add(state);
+        var head = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*") };
+        head.Children.Add(new KindSign(item.ProtocolKind ?? ConnectionProtocol.Rdp, 40));
+        head.Children.Add(Ui.Cell(NameAndAddress(item.Name, Details(item, false)), 0, 1));
+        var tile = new StackPanel { Children = { head, foot } };
+        ToolTip.SetTip(tile, item.Notes.Length > 0 ? item.Notes : null);
+        return tile;
+    }
+
+    private static string Details(MatgateConnectionItem item, bool withUser)
+    {
+        var user = item.UsesCredential ? item.CredentialName : item.Domain.Length > 0 && item.UserName.Length > 0 ? $"{item.Domain}\\{item.UserName}" : item.UserName;
+        return Protocols.Address(item) + (withUser && user.Length > 0 ? " · " + user : "");
+    }
+
+    private static Control? State(MatgateConnectionItem item)
+    {
+        if (SessionHub.OpenSessions.Any(view => view.Connection.MatgateConnectionId == item.Id && view.IsConnected))
+        {
+            return OpenMark();
+        }
+
+        if (!item.IsWatchOnly)
+        {
+            return null;
+        }
+
+        var eye = new MatIcon { Icon = "eye", Size = 16, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Left };
+        ToolTip.SetTip(eye, T("Nur ansehen", "View only"));
+        return eye;
+    }
+
     public static bool IsOpen(RemoteConnection connection) => SessionHub.OpenSessions.Any(view => view.Connection.Id == connection.Id && view.IsConnected);
 
     private static StackPanel NameAndAddress(RemoteConnection connection, bool withUser)
@@ -150,14 +215,19 @@ public static class ConnectionCards
             details += " · " + (login.Domain.Length > 0 ? $"{login.Domain}\\{login.UserName}" : login.UserName);
         }
 
-        var name = Ui.Text(connection.Name, weight: FontWeight.SemiBold);
+        return NameAndAddress(connection.Name, details);
+    }
+
+    private static StackPanel NameAndAddress(string title, string details)
+    {
+        var name = Ui.Text(title, weight: FontWeight.SemiBold);
         name.TextTrimming = TextTrimming.CharacterEllipsis;
         return new StackPanel { Margin = new Thickness(12, 0), Spacing = 1, VerticalAlignment = VerticalAlignment.Center, Children = { name, Muted(details) } };
     }
 
     private static Border Badge(RemoteConnection connection)
     {
-        var badge = new Border { Child = new TextBlock { Text = Protocols.NameOf(connection.Protocol) }, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center }.Themed("MatBadge.Soft");
+        var badge = Badge(connection.Protocol);
         if (connection.Via == ConnectVia.Matgate)
         {
             ToolTip.SetTip(badge, T("über MatGate-Server", "via MatGate server"));
@@ -165,6 +235,9 @@ public static class ConnectionCards
 
         return badge;
     }
+
+    private static Border Badge(ConnectionProtocol protocol) =>
+        new Border { Child = new TextBlock { Text = Protocols.NameOf(protocol) }, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center }.Themed("MatBadge.Soft");
 
     private static TextBlock Muted(string text)
     {
