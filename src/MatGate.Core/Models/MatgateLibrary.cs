@@ -35,7 +35,7 @@ public sealed record MatgateLibraryUser
 
 /// <summary>
 /// A connection in Matgate as MatGate creates or changes it (Matgate's <c>POST/PUT /app/api/connections</c>): only what the connection
-/// IS - never a password, a key, a tunnel or a permission; those stay Matgate's own.
+/// IS, and (from 0.103 on) a new password or key for it, which only travels there and is never kept here - no tunnel, no permission.
 /// </summary>
 public sealed record MatgateConnectionDraft
 {
@@ -74,6 +74,15 @@ public sealed record MatgateConnectionDraft
 
     /// <summary>New ones: shared with others in Matgate ("Verbindungen verwalten") instead of the user's own.</summary>
     public bool Shared { get; init; }
+
+    /// <summary>The password Matgate keeps for it: null leaves it as it is, "" removes it. Never stored, logged or read back.</summary>
+    public string? Password { get; init; }
+
+    /// <summary>SSH and SFTP: the private key Matgate keeps for it (null, "" as the password).</summary>
+    public string? PrivateKey { get; init; }
+
+    /// <summary>Not the record's own text: that would spell out password and key.</summary>
+    public override string ToString() => $"{Name} ({Protocol})";
 
     public static MatgateConnectionDraft Of(MatgateConnectionItem item) => new()
     {
@@ -147,7 +156,16 @@ public sealed record MatgateConnectionItem
     /// <summary>Matgate has a password or key for it - which stays in Matgate.</summary>
     public bool HasStoredLogin { get; init; }
 
+    /// <summary>The connection itself has a password in Matgate (told from 0.103 on).</summary>
+    public bool HasPassword { get; init; }
+
+    /// <summary>The connection itself has a private key in Matgate (told from 0.103 on).</summary>
+    public bool HasPrivateKey { get; init; }
+
+    /// <summary>The credentials stored in Matgate it signs in with; user, password and key then come from there. Empty: none.</summary>
     public string CredentialName { get; init; } = "";
+
+    public bool UsesCredential => CredentialName.Length > 0;
 
     /// <summary>The user's own connection in Matgate.</summary>
     public bool IsPrivate { get; init; }

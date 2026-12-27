@@ -201,7 +201,7 @@ public static partial class LibraryService
         Add("", 2);
     }
 
-    private static bool Matches(MatgateConnectionItem item, string search) =>
+    internal static bool Matches(MatgateConnectionItem item, string search) =>
         item.Name.Contains(search, StringComparison.CurrentCultureIgnoreCase)
         || item.Host.Contains(search, StringComparison.OrdinalIgnoreCase)
         || item.UserName.Contains(search, StringComparison.CurrentCultureIgnoreCase)

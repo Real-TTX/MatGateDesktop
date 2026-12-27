@@ -27,6 +27,9 @@ public sealed class MatgateTests
         public List<string?> IfNoneMatch { get; } = [];
         public int LogoutCalls { get; private set; }
 
+        /// <summary>The version /health answers; null: no answer there.</summary>
+        public string? Version { get; set; }
+
         public MatgateLibrary Library { get; set; } = new()
         {
             Revision = "r1",
@@ -53,6 +56,11 @@ public sealed class MatgateTests
                 }
 
                 return Json(new { token = Token, deviceId = DeviceId, user = new { userName = "anna", displayName = "Anna Schmidt" } });
+            }
+
+            if (path == "/health" && Version is not null)
+            {
+                return Json(new { status = "ok", app = "matgate", version = Version });
             }
 
             if (request.Headers.Authorization?.Parameter != Token || !TokenValid)
@@ -94,11 +102,16 @@ public sealed class MatgateTests
 
                 var body = JsonDocument.Parse(text).RootElement;
                 var id = request.Method == HttpMethod.Put ? Guid.Parse(path[(path.LastIndexOf('/') + 1)..]) : Guid.NewGuid();
-                var item = new MatgateConnectionItem
+                // As Matgate: null or not there keeps what is; a password or key only shows as "there is one".
+                var before = Library.Connections.FirstOrDefault(existing => existing.Id == id) ?? new MatgateConnectionItem { Id = id, Level = "Manage", CanDelete = true };
+                string Text(string name, string old) => body.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString()! : old;
+                bool Secret(string name, bool old) => body.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString()!.Length > 0 : old;
+                var item = before with
                 {
-                    Id = id, Name = body.GetProperty("name").GetString()!, Protocol = body.GetProperty("protocol").GetString()!,
-                    Host = body.GetProperty("host").GetString()!, Folder = body.GetProperty("folder").GetString()!, Level = "Manage", CanDelete = true,
-                    IsPrivate = body.TryGetProperty("shared", out var shared) && shared.ValueKind == JsonValueKind.False,
+                    Name = Text("name", before.Name), Protocol = Text("protocol", before.Protocol), Host = Text("host", before.Host), Folder = Text("folder", before.Folder),
+                    UserName = Text("userName", before.UserName), Notes = Text("notes", before.Notes),
+                    HasPassword = Secret("password", before.HasPassword), HasPrivateKey = Secret("privateKey", before.HasPrivateKey),
+                    IsPrivate = body.TryGetProperty("shared", out var shared) ? shared.ValueKind == JsonValueKind.False : before.IsPrivate,
                 };
                 Library = Library with { Revision = Library.Revision + "+", Connections = [.. Library.Connections.Where(existing => existing.Id != id), item] };
                 return new HttpResponseMessage(request.Method == HttpMethod.Put ? HttpStatusCode.OK : HttpStatusCode.Created)
@@ -393,7 +406,7 @@ public sealed class MatgateTests
 
         await MatgateService.SaveConnectionAsync(account.Id, created.Id, MatgateConnectionDraft.Of(created) with { Name = "Umbenannt" });
         Assert.Equal((HttpMethod.Put, $"/app/api/connections/{created.Id:D}"), (matgate.Writes[1].Method, matgate.Writes[1].Path));
-        Assert.Equal(JsonValueKind.Null, JsonDocument.Parse(matgate.Writes[1].Body).RootElement.GetProperty("shared").ValueKind);
+        Assert.Equal("""{"name":"Umbenannt"}""", matgate.Writes[1].Body); // only what changed
         Assert.Equal("Umbenannt", MatgateService.Library(account.Id)!.Connections.Single(item => item.Id == created.Id).Name);
 
         await MatgateService.DeleteConnectionAsync(account.Id, created.Id);
@@ -406,6 +419,155 @@ public sealed class MatgateTests
         matgate.WriteAnswer = new HttpResponseMessage(HttpStatusCode.Forbidden) { Content = JsonContent.Create(new { error = "forbidden" }) };
         var forbidden = await Assert.ThrowsAsync<BusinessException>(() => MatgateService.DeleteConnectionAsync(account.Id, Guid.NewGuid()));
         Assert.Contains("darfst du", forbidden.Message, StringComparison.Ordinal);
+    }
+
+    private const string SecretPassword = " geheim-4711 ";
+
+    // A Matgate of this version, signed in, its library read; "Shell" (SSH) may be edited, with a password stored there.
+    private static async Task<(FakeMatgate Matgate, Guid Account, MatgateConnectionItem Shell)> SignedInAsync(string version)
+    {
+        var matgate = new FakeMatgate { Version = version };
+        var shell = matgate.Library.Connections[1] with { Level = "Edit", HasPassword = true, HasStoredLogin = true, Notes = "alt" };
+        matgate.Library = matgate.Library with { User = matgate.Library.User with { CanCreatePrivate = true }, Connections = [matgate.Library.Connections[0], shell] };
+        MatgateService.HandlerForTests = () => matgate;
+        var account = AddAccount();
+        await MatgateService.SignInAsync(account.Id, Browser(matgate));
+        await MatgateService.RefreshLibraryAsync(account.Id);
+        return (matgate, account.Id, shell);
+    }
+
+    [Fact]
+    public async Task AChangeSendsOnlyWhatThePersonChangedAlsoWhenTheCopyIsNewerMeanwhile()
+    {
+        using var data = new TestData();
+        var (matgate, account, seen) = await SignedInAsync("0.102.0");
+
+        // Somebody else moved it and changed its address while the form was open; the copy here was read again.
+        matgate.Library = matgate.Library with { Revision = "r2", Connections = [matgate.Library.Connections[0], seen with { Host = "neu.lab", Folder = "Labor" }] };
+        await MatgateService.RefreshLibraryAsync(account);
+        var saved = await MatgateService.SaveConnectionAsync(account, seen.Id, MatgateConnectionDraft.Of(seen) with { UserName = "admin", Port = 0, Notes = " alt " }, seen);
+
+        Assert.Equal("""{"userName":"admin"}""", matgate.Writes.Single().Body);
+        Assert.Equal(("neu.lab", "Labor", "admin"), (saved.Host, saved.Folder, saved.UserName));
+
+        // Nothing changed: nothing is sent.
+        await MatgateService.SaveConnectionAsync(account, seen.Id, MatgateConnectionDraft.Of(seen), seen);
+        Assert.Single(matgate.Writes);
+
+        // Another port, then the protocol's own again (0); a folder and a note taken away ("" removes).
+        await MatgateService.SaveConnectionAsync(account, seen.Id, MatgateConnectionDraft.Of(seen) with { Port = 2222 }, seen);
+        await MatgateService.SaveConnectionAsync(account, seen.Id, MatgateConnectionDraft.Of(seen) with { Port = 0, Folder = "", Notes = "" }, seen with { Port = 2222, Folder = "Labor" });
+        Assert.Equal(["""{"port":2222}""", """{"port":0,"folder":"","notes":""}"""], matgate.Writes.Skip(1).Select(write => write.Body));
+    }
+
+    [Fact]
+    public async Task APasswordAndAKeyGoToMatgateAndAreNeverKeptOrLoggedHere()
+    {
+        using var data = new TestData();
+        var (matgate, account, shell) = await SignedInAsync("0.103.0-nightly");
+        Assert.True(MatgateService.TakesLogin(account));
+        var draft = MatgateConnectionDraft.Of(shell);
+        using var rsa = RSA.Create(2048);
+        var key = rsa.ExportRSAPrivateKeyPem();
+
+        var saved = await MatgateService.SaveConnectionAsync(account, shell.Id, draft with { Password = SecretPassword, PrivateKey = key }, shell);
+        var sent = JsonDocument.Parse(matgate.Writes.Single().Body).RootElement;
+        Assert.Equal(["password", "privateKey"], sent.EnumerateObject().Select(property => property.Name));
+        Assert.Equal(SecretPassword, sent.GetProperty("password").GetString()); // not trimmed
+        Assert.Equal(key.Trim(), sent.GetProperty("privateKey").GetString()!.Trim());
+        Assert.True(saved.HasPassword && saved.HasPrivateKey);
+
+        // "" removes; a new connection takes a password along; a key only where there is one.
+        await MatgateService.SaveConnectionAsync(account, shell.Id, draft with { Password = "", PrivateKey = "" }, saved);
+        Assert.Equal("""{"password":"","privateKey":""}""", matgate.Writes[1].Body);
+        Assert.False(MatgateService.FindConnection(account, shell.Id)!.HasPassword);
+        await MatgateService.SaveConnectionAsync(account, null, new MatgateConnectionDraft { Name = "Neu", Host = "neu.lab", Password = SecretPassword, PrivateKey = key });
+        var created = JsonDocument.Parse(matgate.Writes[2].Body).RootElement;
+        Assert.Equal(SecretPassword, created.GetProperty("password").GetString());
+        Assert.False(created.TryGetProperty("privateKey", out _));
+
+        // Nothing of it on this computer: no file (settings, library copy, vault, log), not in the text of a draft.
+        var keyLine = key.Split('\n')[1].Trim();
+        foreach (var file in Directory.EnumerateFiles(AppPaths.DataDirectory, "*", SearchOption.AllDirectories))
+        {
+            using var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+            var text = await new StreamReader(stream).ReadToEndAsync();
+            Assert.DoesNotContain(SecretPassword.Trim(), text, StringComparison.Ordinal);
+            Assert.DoesNotContain(keyLine, text, StringComparison.Ordinal);
+        }
+
+        Assert.DoesNotContain("4711", (draft with { Password = SecretPassword }).ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ARefusedPasswordOrKeyIsToldAtItsFieldWithoutTheSecret()
+    {
+        using var data = new TestData();
+        var (matgate, account, shell) = await SignedInAsync("0.103.0");
+        var draft = MatgateConnectionDraft.Of(shell);
+        async Task<BusinessException> Refused(MatgateConnectionDraft change, MatgateConnectionItem? seen = null)
+        {
+            var problem = await Assert.ThrowsAsync<BusinessException>(() => MatgateService.SaveConnectionAsync(account, shell.Id, change, seen ?? shell));
+            Assert.DoesNotContain("4711", problem.Message, StringComparison.Ordinal);
+            return problem;
+        }
+
+        // Known before anything is sent.
+        Assert.Equal(nameof(MatgateConnectionDraft.Password), (await Refused(draft with { Password = new string('x', 1025) })).Field);
+        Assert.Equal(nameof(MatgateConnectionDraft.PrivateKey), (await Refused(draft with { PrivateKey = "4711 kein Schlüssel" })).Field);
+        var credential = await Refused(draft with { Password = SecretPassword }, shell with { CredentialName = "Admin" });
+        Assert.Equal((nameof(MatgateConnectionDraft.Password), true), (credential.Field, credential.Message.Contains("Zugangsdaten", StringComparison.Ordinal)));
+        Assert.Empty(matgate.Writes);
+
+        // Matgate's own answers.
+        foreach (var (field, error, expected, words) in new[]
+        {
+            ("password", "credential", nameof(MatgateConnectionDraft.Password), "Zugangsdaten"), ("privateKey", "credential", nameof(MatgateConnectionDraft.PrivateKey), "Zugangsdaten"),
+            ("password", "too_long", nameof(MatgateConnectionDraft.Password), "zu lang"), ("privateKey", "invalid", nameof(MatgateConnectionDraft.PrivateKey), "Schlüssel"),
+            ("url", "invalid", nameof(MatgateConnectionDraft.Url), "ungültig"), ("rootPath", "too_long", nameof(MatgateConnectionDraft.RootPath), "zu lang"),
+            ("database", "too_long", nameof(MatgateConnectionDraft.Database), "zu lang"),
+        })
+        {
+            matgate.WriteAnswer = new HttpResponseMessage(HttpStatusCode.BadRequest) { Content = JsonContent.Create(new { error, field }) };
+            var problem = await Refused(draft with { Password = SecretPassword });
+            Assert.Equal(expected, problem.Field);
+            Assert.Contains(words, problem.Message, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public async Task AnOlderMatgateTakesNoPasswordAndALockedComputerWritesNothing()
+    {
+        using var data = new TestData();
+        var (matgate, account, shell) = await SignedInAsync("0.102.0");
+        var draft = MatgateConnectionDraft.Of(shell);
+        Assert.False(MatgateService.TakesLogin(account));
+        var old = await Assert.ThrowsAsync<BusinessException>(() => MatgateService.SaveConnectionAsync(account, shell.Id, draft with { Password = SecretPassword }, shell));
+        Assert.Equal(nameof(MatgateConnectionDraft.Password), old.Field);
+
+        Assert.True(MatgateService.CanCreate(account) && MatgateService.CanEdit(shell));
+        AccessPolicy.UsePolicyReaderForTests(name => name == "LockConfiguration");
+        Assert.False(MatgateService.CanCreate(account) || MatgateService.CanEdit(shell) || MatgateService.CanDelete(shell with { CanDelete = true }));
+        await Assert.ThrowsAsync<BusinessException>(() => MatgateService.SaveConnectionAsync(account, shell.Id, draft with { Name = "x" }, shell));
+        await Assert.ThrowsAsync<BusinessException>(() => MatgateService.DeleteConnectionAsync(account, shell.Id));
+        Assert.Empty(matgate.Writes);
+    }
+
+    [Fact]
+    public void TheListOfAServerSearchesFiltersByFolderAndACopyLeavesTheLoginBehind()
+    {
+        using var data = new TestData();
+        SampleData.Create();
+        var id = SampleData.MatgateAccountId;
+        string[] Names(string folder, ConnectionQuery? query = null) => [.. MatgateService.Query(id, query ?? new ConnectionQuery(), folder).Items.Select(item => item.Name)];
+        Assert.Equal(["ERP Müller", "Git", "Leitstand", "SQL-Server"], Names(""));
+        Assert.Equal(["ERP Müller"], Names("Kunden")); // with its sub-folders
+        Assert.Equal(["Git", "Leitstand", "SQL-Server"], Names("rechenzentrum"));
+        Assert.Equal(["SQL-Server"], Names("", new ConnectionQuery { Search = "sql01" }));
+        Assert.Equal(["Kunden", "Kunden/Müller GmbH", "Rechenzentrum"], MatgateService.FolderPaths(id));
+
+        var copy = MatgateService.CopyOf(MatgateService.FindConnection(id, SampleData.MatgateErpId)!);
+        Assert.Equal(("ERP Müller (Kopie)", "Kunden/Müller GmbH", "", "", null, null), (copy.Name, copy.Folder, copy.UserName, copy.Domain, copy.Password, copy.PrivateKey));
     }
 
     [Fact]
