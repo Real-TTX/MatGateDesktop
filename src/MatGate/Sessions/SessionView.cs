@@ -400,6 +400,11 @@ public sealed partial class SessionView : UserControl, IScreenHost, ISshHost
             // "Stattdessen steuern": the one try after "Nur ansehen" was not possible controls (the connection stays as it is).
             var target = IsDesk && _deskForceControl ? _connection with { DeskViewOnly = false } : _connection;
             _deskForceControl = false;
+            if (BackendForTests is null && UltraLow.IsOffered(target) && H264Codec.NeedsFetch)
+            {
+                Ui.Post(() => ShowState(T("Verbinde …", "Connecting…"), "refresh", Tone.Accent, T("Lade den Video-Decoder von Cisco …", "Loading the video decoder from Cisco…")));
+            }
+
             backend = BackendForTests?.Invoke(target, this)
                 ?? await SessionTargets.BackendAsync(target, login, _wantedWidth, _wantedHeight, this, token, monitors, IsDesk ? DeskCallbacks() : null);
             _backend = backend;

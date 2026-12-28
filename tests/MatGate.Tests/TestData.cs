@@ -21,6 +21,8 @@ internal sealed class TestData : IDisposable
         LibraryStore.Reset();
         MatgateStore.Reset();
         TokenStore.UseMemoryForTests(true);
+        H264Codec.ResetForTests();
+        H264Codec.FetchForTests = (_, _) => throw new HttpRequestException("offline in tests"); // tiles, unless a test brings the decoder
         CloudHandoff.Folder = Path.Combine(Folder, "handoff"); // never the sign-in a real MatLauncher left
         AccessPolicy.UsePolicyReaderForTests(_ => false);
         CloudClient.HandlerForTests = null;
@@ -35,6 +37,7 @@ internal sealed class TestData : IDisposable
 
     public void Dispose()
     {
+        H264Codec.ResetForTests();
         CloudSyncService.Stop();
         MatgateRelay.CloseAll();
         MatgateRelay.ConnectForTests = null;
