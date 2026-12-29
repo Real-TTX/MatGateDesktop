@@ -422,6 +422,11 @@ public sealed partial class SessionView : UserControl, IScreenHost, ISshHost
                 // A new connection knows nothing of what an earlier one had: this computer's clipboard goes there now.
                 ResetClipboard();
                 ShowState(T("Verbunden", "Connected"), "check", Tone.Success, null);
+                if (backend is MatgateScreen { InputBlocked: true })
+                {
+                    ShowNotice(MatgateAgents.InputBlockedText, InfoSeverity.Warning);
+                }
+
                 StartStatus();
                 _surface.Focus();
                 _ = SyncClipboardAsync();

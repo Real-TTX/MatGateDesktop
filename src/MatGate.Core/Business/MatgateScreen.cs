@@ -122,6 +122,9 @@ public sealed partial class MatgateScreen : IScreenBackend, IScreenMeter
     /// <summary>Only to watch: Matgate passes no key and no pointer on.</summary>
     public bool WatchOnly { get; private set; }
 
+    /// <summary>A Mac that does not let its agent use mouse and keyboard yet: the picture can only be watched until somebody allows it there.</summary>
+    public bool InputBlocked { get; private set; }
+
     /// <summary>The monitors of an agent's computer, as it told last (any other session: none).</summary>
     public AgentMonitors Monitors { get; private set; } = AgentMonitors.None;
 
@@ -391,6 +394,7 @@ public sealed partial class MatgateScreen : IScreenBackend, IScreenMeter
             case "screen.ready":
                 TellMonitors(data);
                 WatchOnly = data["watchOnly"]?.GetValue<bool>() == true;
+                InputBlocked = _agent && !WatchOnly && ScreenText(data, "input") == "blocked";
                 _colours = Number(data, "colours");
                 _clipImages = ScreenText(data, "clipImage") == "dib";
                 if (_desk is not null)
@@ -406,6 +410,11 @@ public sealed partial class MatgateScreen : IScreenBackend, IScreenMeter
                 if (WatchOnly)
                 {
                     _host.Status("watch-only", T("Nur ansehen", "View only"));
+                }
+
+                if (InputBlocked)
+                {
+                    _host.Status("noinput", MatgateAgents.InputBlockedText);
                 }
 
                 _ready.TrySetResult();
@@ -484,7 +493,7 @@ public sealed partial class MatgateScreen : IScreenBackend, IScreenMeter
                 break;
             case "screen.status":
                 var state = ScreenText(data, "state") ?? "";
-                _host.Status(state, ScreenText(data, "message") ?? (_agent ? MatgateAgents.StateText(state) : null));
+                _host.Status(state, ScreenText(data, "message") ?? (_agent && !(InputBlocked && state == "nosound") ? MatgateAgents.StateText(state) : null)); // what is missing for mouse and keyboard stays there
                 break;
             case "screen.auth":
                 _ = AnswerAsync(data);

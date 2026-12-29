@@ -112,7 +112,8 @@ public static class AgentSetup
             if (ElevatedAgent.IsInstalled)
             {
                 // The question for administrator rights waits for an answer: never on the thread of the window.
-                var exitCode = await SaidHere(() => Task.Run(() => ElevatedAgent.RunAsync(ElevatedAgent.InstalledProgramPath, ["uninstall"], cancellationToken, log: Log.Info), cancellationToken));
+                var program = ElevatedAgent.InstalledProgramPath;
+                var exitCode = await SaidHere(() => Task.Run(() => ElevatedAgent.RunAsync(program, ["uninstall"], cancellationToken, OperatingSystem.IsMacOS() ? ChecksumOf(program) : null, Log.Info), cancellationToken));
                 if (exitCode != 0)
                 {
                     throw new BusinessException(F("Der Agent wurde nicht entfernt (Fehler {0}).", "The agent was not removed (error {0}).", exitCode));
@@ -201,6 +202,21 @@ public static class AgentSetup
             }
 
             await Task.Delay(OnlinePoll, cancellationToken);
+        }
+    }
+
+    // With a checksum macOS runs a copy (ElevatedAgent.MacShellCommand): an agent up to 0.28.1 that removes itself from its own folder ends halfway - it still needs the file it deleted.
+    private static string? ChecksumOf(string program)
+    {
+        try
+        {
+            using var file = File.OpenRead(program);
+            return Convert.ToHexString(SHA256.HashData(file)).ToLowerInvariant();
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            Log.Warning($"Agent: {exception.Message}");
+            return null;
         }
     }
 

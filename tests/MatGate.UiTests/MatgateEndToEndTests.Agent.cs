@@ -210,7 +210,7 @@ public sealed partial class MatgateEndToEndTests
     // A Mac without a person: sudo runs what the password window would have allowed, word for word.
     private static async Task<int> AsRootAsync(string program, IReadOnlyList<string> arguments, CancellationToken cancellationToken)
     {
-        var sha256 = program == ElevatedAgent.InstalledProgram ? null : Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(program)));
+        var sha256 = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(program))); // as the app does it both times: a checked copy runs, also to remove the installed one
         using var process = Process.Start(new ProcessStartInfo("/usr/bin/sudo", ["-n", "/bin/sh", "-c", ElevatedAgent.MacShellCommand(program, arguments, sha256)])
         {
             UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true,

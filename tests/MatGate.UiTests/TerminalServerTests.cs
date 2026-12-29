@@ -22,6 +22,9 @@ public sealed class TerminalServerTests : IDisposable
     [InlineData("The RDP server refused the connection for licensing reasons (code 9).", "Der Terminalserver hat die Verbindung aus Lizenzgründen abgelehnt (code 9).", "The terminal server refused the connection for licensing reasons (code 9).")]
     [InlineData("The server has no free Remote Desktop licence for this connection.", "Der Terminalserver hat keine freie Remote-Desktop-Lizenz.", "The terminal server has no free Remote Desktop license.")]
     [InlineData("The RDP server refused the connection.", "Der Remote-Desktop hat die Verbindung abgelehnt.", "The remote desktop refused the connection.")]
+    [InlineData("macOS does not let the agent see the screen: allow it under System Settings > Privacy & Security > Screen Recording.",
+        "Schalte „matgate-agent“ am Mac unter Systemeinstellungen › Datenschutz & Sicherheit › Bildschirm- & Systemaudioaufnahme ein.",
+        "Switch on “matgate-agent” on the Mac under System Settings › Privacy & Security › Screen & System Audio Recording.")]
     [InlineData("The session is on another server of the farm (ts2.example), which this connection's tunnel does not reach. Make a connection to that server.",
         "Die Sitzung liegt auf einem anderen Server der Farm: ts2.example. Lege eine Verbindung zu diesem Server an.",
         "The session is on another server of the farm: ts2.example. Create a connection to that server.")]

@@ -97,6 +97,10 @@ public static class MatgateAgents
         _ => service.Title.Length > 0 ? service.Title : T("Terminal", "Terminal"),
     };
 
+    /// <summary>The second permission of a Mac (the first, to see the screen, comes as an error of the session).</summary>
+    public static string InputBlockedText => T("Für Maus und Tastatur: „matgate-agent“ am Mac unter Datenschutz & Sicherheit › Bedienungshilfen einschalten, dann neu verbinden.",
+        "For mouse and keyboard: switch on “matgate-agent” on the Mac under Privacy & Security › Accessibility, then connect again.");
+
     /// <summary>What the agent's screen says about itself, for a person; null: nothing worth a word.</summary>
     internal static string? StateText(string state) => state switch
     {

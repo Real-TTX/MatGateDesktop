@@ -343,8 +343,9 @@ public sealed class AgentTests
             new JsonObject { ["index"] = 0, ["name"] = "A", ["width"] = 1920, ["height"] = 1080, ["primary"] = true, ["left"] = 0, ["top"] = 0 },
             new JsonObject { ["index"] = 1, ["name"] = "B", ["width"] = 1280, ["height"] = 1024, ["primary"] = false, ["left"] = 1920, ["top"] = 0 },
         ];
-        await Tell(far, "screen.ready", new() { ["width"] = 1920, ["height"] = 1080, ["watchOnly"] = false, ["monitor"] = 0, ["monitors"] = Two(), ["allMonitors"] = true });
+        await Tell(far, "screen.ready", new() { ["width"] = 1920, ["height"] = 1080, ["watchOnly"] = false, ["monitor"] = 0, ["monitors"] = Two(), ["allMonitors"] = true, ["input"] = "ok" });
         await connecting.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.False(screen.InputBlocked);
         Assert.Equal((2, 0, true), (screen.Monitors.List.Count, screen.Monitors.Shown, screen.Monitors.OffersAll));
 
         screen.ShowMonitor(AgentMonitors.All);
@@ -365,6 +366,15 @@ public sealed class AgentTests
         await Tell(far, "screen.status", new() { ["state"] = "nosound" });
         await Until(() => host.Told.Contains("Ton gibt es von dort nicht."));
         Assert.Contains("screen.cursor 3", host.Told);
+
+        // A Mac whose person has not allowed mouse and keyboard yet: that is said, and nothing about the sound in its place.
+        await Tell(far, "screen.ready", new() { ["width"] = 1920, ["height"] = 1080, ["input"] = "blocked" });
+        await Until(() => host.Told.Contains(MatgateAgents.InputBlockedText));
+        Assert.True(screen.InputBlocked);
+        await Tell(far, "screen.status", new() { ["state"] = "nosound" });
+        await Tell(far, "screen.cursor", new() { ["x"] = 5, ["y"] = 6 }, [1, 2, 3, 4, 5]);
+        await Until(() => host.Told.Contains("screen.cursor 5"));
+        Assert.Single(host.Told, said => said == "Ton gibt es von dort nicht.");
     }
 
     [Fact]
