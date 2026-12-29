@@ -58,6 +58,9 @@ public sealed partial class SessionView
     /// <summary>The latest second (tests).</summary>
     internal (double? Latency, double Frames, double Kilobits)? LatestStatus => _samples.Count == 0 ? null : (_samples[^1].Latency, _samples[^1].Frames, _samples[^1].Kilobits);
 
+    /// <summary>"PyroWave" while the pictures of a desk session come directly over the local network.</summary>
+    private readonly Chip _directChip = new();
+
     /// <summary>The chips of the status bar as text (tests).</summary>
     internal string StatusLine => string.Join(" · ", new[] { _framesChip.Text, _latencyChip.Text, _rateChip.Text }.Where(text => text.Length > 0));
 
@@ -102,7 +105,7 @@ public sealed partial class SessionView
     private Border BuildStatusBar()
     {
         _status.Themed("MatButton.Ghost");
-        _status.Content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { _statusDot, _spark, _framesChip, _latencyChip, _rateChip } };
+        _status.Content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { _statusDot, _spark, _directChip, _framesChip, _latencyChip, _rateChip } };
         AutomationProperties.SetName(_status, T("Verbindungsstatus", "Connection status"));
         ToolTip.SetTip(_status, T("Bilder pro Sekunde, Latenz und Datenrate – klicken für die letzte Minute", "Frames per second, latency and data rate – click for the last minute"));
         _statusDot.Use(Avalonia.Controls.Shapes.Shape.FillProperty, "Mat.TextFaint");
@@ -261,6 +264,7 @@ public sealed partial class SessionView
         _lastFrames = 0;
         _lastBytes = (_backend as IScreenMeter)?.BytesReceived ?? 0;
         _status.IsVisible = IsScreen;
+        _directChip.Text = "";
         _framesChip.Text = "";
         _latencyChip.Text = T("Messe …", "Measuring…");
         _latencyChip.Tone(null);
@@ -317,6 +321,7 @@ public sealed partial class SessionView
             _samples.RemoveAt(0);
         }
 
+        _directChip.Text = backend is MatgateScreen { IsDirect: true } ? "PyroWave" : "";
         _framesChip.Text = $"{shown} fps";
         _latencyChip.Text = latency is null ? "" : LatencyText(latency);
         _latencyChip.Tone(LatencyTone(latency));
@@ -402,6 +407,12 @@ public sealed partial class SessionView
         {
             rows.Add((T("  bis MatGate-Server", "  to MatGate server"), _toMatgate is { } toMatgate ? Milliseconds(toMatgate) : "–", null));
             rows.Add((T("  MatGate-Server → Host", "  MatGate server → host"), _hostLatency is { } host ? Milliseconds(host) : T("meldet der Server nicht", "not reported by the server"), null));
+        }
+
+        // A desk session: tiles over the server or PyroWave directly - and why not, when the settings ask for it.
+        if (_backend is MatgateScreen { PictureText: { } pictureText })
+        {
+            rows.Add((T("Bildformat", "Picture format"), pictureText, null));
         }
 
         rows.AddRange(

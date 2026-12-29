@@ -31,6 +31,9 @@ public sealed record DeskAccount
     /// <summary>The server knows the modes "Steuern" and "Nur ansehen" (Desk-API feature <c>viewmode</c>: Matgate 0.71, a MatDesk with it).</summary>
     public bool CanViewOnly => Features.Contains(Mat.Remote.Contracts.Desk.DeskApi.FeatureViewMode, StringComparer.Ordinal);
 
+    /// <summary>The server lets a viewer and the other computer agree on a direct connection in the local network (feature <c>lan</c>: Matgate 0.82, a MatDesk with it).</summary>
+    public bool CanGoDirect => Features.Contains(Mat.Remote.Contracts.Desk.DeskApi.FeatureLan, StringComparer.Ordinal);
+
     public DateTimeOffset? LastChecked { get; init; }
 
     /// <summary>The user on the server (filled in by the sign-in).</summary>
