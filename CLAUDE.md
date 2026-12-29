@@ -4,7 +4,7 @@ Guidance for working in this repository. Keep it in sync with the code: update i
 
 ## What MatGate is
 
-A **remote manager** for **Windows and macOS** (like Royal TS / mRemoteNG, in the line of the Thix apps): folders, connections (RDP,
+A **remote manager** for **Windows, macOS and Linux** (like Royal TS / mRemoteNG, in the line of the Thix apps): folders, connections (RDP,
 VNC, SSH; files over SFTP, FTP, SMB, WebDAV; websites; databases SQL Server, MySQL, PostgreSQL) and saved credentials in one library;
 every connection opens as a tab of MatGate's main window (or a window of its own; SSH optionally in the system's terminal): Remote
 Desktop and VNC with Matgate's engine, SSH in MatGate's own terminal, files and databases with Matgate's clients (Mat.Remote/Files,
@@ -78,6 +78,10 @@ program); closing the main window then ends MatGate – with connected sessions 
 - `MATGATE_DATA_DIR=<folder>` runs an own instance with its own data.
 - `scripts/package-macos.sh` builds `MatGate.app`, the update zip and the dmg. `scripts/macho-uuid.pl` gives the program a UUID of its own before signing: all .NET programs share
   their apphost's, and macOS then takes MatGate for MatLauncher and never asks for "Lokales Netzwerk" (Apple TN3179; seen in the log of UserEventAgent, 22.12.2026).
+- **Linux** (x86-64): `scripts/package-linux.sh` builds `MatGate-linux-x64.tar.gz` with its `install.sh` (no root, `~/.local/opt/MatGate`; the app's own values in
+  `scripts/linux-app.conf`), `scripts/smoke-linux.sh` installs and starts it on an empty desktop in the CI job `linux`. Websites run in `Sessions/LinuxBrowser` (WebKitGTK 4.1).
+  The three scripts and `LinuxApp.cs`, `LinuxWebView.cs` are COPIES from MatLauncher (`tools/linux`; package, places and limits: its docs/LINUX.md): never edit them here, change
+  them there and run `node tools/linux/copy.mjs ../MatGateDesktop`.
 
 ## Map
 
@@ -204,6 +208,6 @@ tests/MatGate.UiTests  the UI headless, the end-to-end sessions (opt-in)
 - Branches: `main` = release, `dev` = nightly. **Commits are authored by Matthias Schmoldt only – no co-author trailers, no other
   names (also not in branch names), no "generated with" lines.**
 - `.github/workflows/desktop.yml` (every branch; publishing only main/dev): checkout with submodules; Windows (`dotnet test`, publish
-  win-x64 single file, self test, `MatGateSetup.exe`), macOS (test, publish osx-arm64/osx-x64, `scripts/package-macos.sh`), publish
+  win-x64 single file, self test, `MatGateSetup.exe`), macOS (test, publish osx-arm64/osx-x64, `scripts/package-macos.sh`), Linux (test, publish linux-x64, `package-linux.sh` → tar.gz, `smoke-linux.sh`), publish
   (manifest `matgate-update.json` with the packages of both systems; rolling releases `release-channel` / `nightly-channel`; main also
-  `v<version>`). `publish` needs a green Windows and a green macOS job (no release without the macOS packages).
+  `v<version>`). `publish` needs a green Windows, macOS and Linux job (no release without the packages of every system).
