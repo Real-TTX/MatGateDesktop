@@ -53,7 +53,17 @@ internal sealed unsafe class LinuxWebView : NativeControlHost
     private IntPtr _window, _view, _context, _parent;
     private nuint _xid;
 
-    static LinuxWebView() => Window.WindowOpenedEvent.AddClassHandler<Window>((window, _) => Dispatcher.UIThread.Post(() => GiveKeysTo(window))); // the event comes before the window has its owner
+    static LinuxWebView() => Window.WindowOpenedEvent.AddClassHandler<Window>((window, _) =>
+    {
+        if (Pages.IsEmpty)
+        {
+            return;
+        }
+
+        var page = new nuint[1]; // read before the window is there
+        Enqueue(() => page[0] = FocusedPage());
+        Dispatcher.UIThread.Post(() => GiveKeysTo(window, page)); // the event comes before the window has its owner
+    });
 
     /// <summary>What is missing on this computer ("libwebkit2gtk-4.1.so.0"), or null when the browser can start.</summary>
     public static string? Missing => Problem.Value;
@@ -95,7 +105,11 @@ internal sealed unsafe class LinuxWebView : NativeControlHost
     public void TakeFocus() => Post(FocusView);
 
     /// <summary>The keys go back to the window around it.</summary>
-    public void GiveFocus() => Post(() => SetInputFocus((nuint)(nint)_parent));
+    public void GiveFocus() => Post(() =>
+    {
+        _wants = 0;
+        SetInputFocus((nuint)(nint)_parent);
+    });
 
     protected override IPlatformHandle CreateNativeControlCore(IPlatformHandle parent)
     {
@@ -205,9 +219,9 @@ internal sealed unsafe class LinuxWebView : NativeControlHost
     /// A dialog opened while the page has the keys: the window manager only knows the window around the page, whose last key is long ago, and may
     /// leave them where they are. And the page or its window may take them once more while the dialog appears. So for its first second they are the dialog's.
     /// </summary>
-    private static void GiveKeysTo(Window window)
+    private static void GiveKeysTo(Window window, nuint[] page)
     {
-        if (Pages.IsEmpty || window is not { Owner: Window owner, ShowActivated: true })
+        if (window is not { Owner: Window owner, ShowActivated: true })
         {
             return;
         }
@@ -223,7 +237,7 @@ internal sealed unsafe class LinuxWebView : NativeControlHost
 
             Enqueue(() =>
             {
-                XGetInputFocus(gdk_x11_display_get_xdisplay(gdk_display_get_default()), out var focused, out _);
+                var focused = Focused();
                 if (focused == around || Pages.ContainsKey(focused))
                 {
                     SetInputFocus((nuint)(nint)handle.Handle);
@@ -232,7 +246,36 @@ internal sealed unsafe class LinuxWebView : NativeControlHost
             });
             return true;
         }, TimeSpan.FromMilliseconds(50));
+
+        // And back: the manager gives them to the window around the page, some time after the dialog has gone.
+        window.Closed += (_, _) =>
+        {
+            Enqueue(() => _wants = page[0]);
+            var again = 20;
+            DispatcherTimer.Run(() =>
+            {
+                Enqueue(() =>
+                {
+                    if (_wants != 0 && _wants == page[0] && Pages.ContainsKey(_wants) && Focused() == around)
+                    {
+                        SetInputFocus(_wants);
+                    }
+                });
+                return --again > 0;
+            }, TimeSpan.FromMilliseconds(50));
+        };
     }
+
+    // The page that gets the keys back after a dialog, until the window wants them itself. Only on the thread of GTK.
+    private static nuint _wants;
+
+    private static nuint Focused()
+    {
+        XGetInputFocus(gdk_x11_display_get_xdisplay(gdk_display_get_default()), out var focused, out _);
+        return focused;
+    }
+
+    private static nuint FocusedPage() => Focused() is var focused && Pages.ContainsKey(focused) ? focused : 0;
 
     private static void SetInputFocus(nuint window)
     {
