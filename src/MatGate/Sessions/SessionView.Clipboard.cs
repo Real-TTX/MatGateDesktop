@@ -308,6 +308,16 @@ public sealed partial class SessionView
         }
     }
 
+    /// <summary>The files for the file manager of this computer. Linux: through X11 itself, Avalonia's own list of files arrives empty there.</summary>
+    private async Task PutFilesAsync(IClipboard clipboard, IReadOnlyList<IStorageItem> items)
+    {
+        var paths = items.Select(item => item.TryGetLocalPath()).OfType<string>().ToList();
+        if (!OperatingSystem.IsLinux() || TopLevel.GetTopLevel(this)?.TryGetPlatformHandle()?.HandleDescriptor != "XID" || !await Task.Run(() => LinuxDesk.WriteFiles(paths)))
+        {
+            await clipboard.SetFilesAsync(items);
+        }
+    }
+
     /// <summary>
     /// Files copied on the remote desktop: fetched into a folder of MatGate's (as they are named there, folders too) and then put on this
     /// computer's clipboard, so Explorer / Finder pastes them. A newer copy there stops an older fetch.
@@ -387,7 +397,7 @@ public sealed partial class SessionView
             }
 
             var note = items.Count == 1 ? T("1 Datei aus der Sitzung in der Zwischenablage", "1 file from the session on the clipboard") : F("{0} Dateien aus der Sitzung in der Zwischenablage", "{0} files from the session on the clipboard", items.Count);
-            await SetLocalAsync(clipboard => clipboard.SetFilesAsync(items), "files:" + string.Join("|", items.Select(item => item.TryGetLocalPath())), note);
+            await SetLocalAsync(clipboard => PutFilesAsync(clipboard, items), "files:" + string.Join("|", items.Select(item => item.TryGetLocalPath())), note);
             _state.Text = $"{ClipboardNote}";
         }
         catch (OperationCanceledException)

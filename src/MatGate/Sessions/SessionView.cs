@@ -43,7 +43,7 @@ public sealed partial class SessionView : UserControl, IScreenHost, ISshHost
     private readonly Button _disconnect = Ui.Button("power", T("Trennen", "Disconnect"), "MatButton.Danger");
     private readonly DispatcherTimer _resizeTimer = new() { Interval = TimeSpan.FromMilliseconds(400) };
     private int _resizeTries;
-    private readonly HashSet<PhysicalKey> _keysDown = [];
+    private readonly Dictionary<PhysicalKey, uint> _keysDown = []; // with the sign (keysym) each went there with
     private readonly CommandKeys? _command;
     private bool _pasting;
     private bool _pasteReleased;
@@ -222,6 +222,7 @@ public sealed partial class SessionView : UserControl, IScreenHost, ISshHost
         };
         AddHandler(KeyDownEvent, (_, e) => Key(e, down: true), Avalonia.Interactivity.RoutingStrategies.Tunnel);
         AddHandler(KeyUpEvent, (_, e) => Key(e, down: false), Avalonia.Interactivity.RoutingStrategies.Tunnel);
+        AddHandler(TextInputEvent, (_, e) => TypeText(e), Avalonia.Interactivity.RoutingStrategies.Tunnel);
         _surface.LostFocus += (_, _) => ReleaseAll();
         _surface.GotFocus += (_, _) => _ = SyncClipboardAsync();
         _clipWatch.Tick += (_, _) => WatchClipboard();
@@ -881,6 +882,10 @@ public sealed partial class SessionView : UserControl, IScreenHost, ISshHost
                 {
                     message[name] = (double)large;
                 }
+                else if (value.TryGetValue<uint>(out var sign)) // the keysym: a VNC server gets only that of a key
+                {
+                    message[name] = (double)sign;
+                }
             }
         }
 
@@ -991,6 +996,12 @@ public sealed partial class SessionView : UserControl, IScreenHost, ISshHost
             }
         }
 
+        if (down && WaitsForText(e))
+        {
+            e.Handled = false; // text follows only a key that nobody took
+            return;
+        }
+
         PressKey(e.PhysicalKey, e.KeySymbol, down, e.KeyModifiers);
     }
 
@@ -1066,7 +1077,14 @@ public sealed partial class SessionView : UserControl, IScreenHost, ISshHost
     private void SendKey(PhysicalKey key, string? symbol, bool down)
     {
         var (scancode, extended) = KeyMap.ScancodeOf(key);
-        var keysym = KeyMap.KeysymOf(key, symbol);
+        var isDown = _keysDown.TryGetValue(key, out var pressed);
+        if (!down && !isDown && TextFollowsKeys)
+        {
+            return; // the end of an accent and its letter: they went as text
+        }
+
+        // A repeat and the release go with the sign of the press: Shift or AltGr may be up by then, and Linux names no sign at a release.
+        var keysym = pressed != 0 ? pressed : KeyMap.KeysymOf(key, symbol);
         if (scancode == 0 && keysym == 0)
         {
             return;
@@ -1074,7 +1092,7 @@ public sealed partial class SessionView : UserControl, IScreenHost, ISshHost
 
         if (down)
         {
-            _keysDown.Add(key);
+            _keysDown[key] = keysym;
         }
         else
         {
@@ -1098,7 +1116,7 @@ public sealed partial class SessionView : UserControl, IScreenHost, ISshHost
     /// </summary>
     private void PressHeldControlAgain()
     {
-        foreach (var held in new[] { PhysicalKey.ControlLeft, PhysicalKey.ControlRight }.Where(_keysDown.Contains))
+        foreach (var held in new[] { PhysicalKey.ControlLeft, PhysicalKey.ControlRight }.Where(_keysDown.ContainsKey))
         {
             var (scancode, extended) = KeyMap.ScancodeOf(held);
             Send(new JsonObject { ["t"] = "k", ["s"] = scancode, ["e"] = extended ? 1 : 0, ["d"] = 1, ["ks"] = KeyMap.KeysymOf(held, null), ["ag"] = 0 });
@@ -1109,6 +1127,7 @@ public sealed partial class SessionView : UserControl, IScreenHost, ISshHost
     private void ReleaseAll()
     {
         _keysDown.Clear();
+        _waitingKey = null;
         _command?.Reset();
         _pasteKey = PhysicalKey.None;
         Send(new JsonObject { ["t"] = "r" });

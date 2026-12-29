@@ -42,6 +42,7 @@ public sealed class SessionWindow : Window
         // Moved onto a monitor with another scaling: a span is put on its pixels again.
         ScalingChanged += (_, _) => FitSpan();
         Content = view;
+        MatFileDrop.Take(this); // no MatWindow, which does it by itself: files out of the file manager of Linux
     }
 
     /// <summary>
