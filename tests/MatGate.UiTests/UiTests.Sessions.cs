@@ -517,10 +517,11 @@ public sealed partial class UiTests
     public void Input_goes_to_the_engine_with_numbers_it_can_read()
     {
         // The engine reads JSON numbers as a browser sends them; a whole number put in from C# would read as 0 (keys and mouse lost).
-        var message = SessionView.EngineJson(new JsonObject { ["t"] = "k", ["s"] = 0x1E, ["d"] = 1, ["x"] = 12L });
+        var message = SessionView.EngineJson(new JsonObject { ["t"] = "k", ["s"] = 0x1E, ["d"] = 1, ["x"] = 12L, ["ks"] = 0xFCu });
         Assert.True(message["s"]!.AsValue().TryGetValue<double>(out var scancode) && scancode == 0x1E);
         Assert.True(message["d"]!.AsValue().TryGetValue<double>(out var down) && down == 1);
         Assert.True(message["x"]!.AsValue().TryGetValue<double>(out var x) && x == 12);
+        Assert.True(message["ks"]!.AsValue().TryGetValue<double>(out var keysym) && keysym == 0xFC); // without it no key of a VNC session arrived
         Assert.Equal("k", message["t"]!.GetValue<string>());
     }
 }
