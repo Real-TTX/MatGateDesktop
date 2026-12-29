@@ -139,7 +139,7 @@ public partial class SettingsPage : UserControl
             MonitorsChoice.SelectedIndex = settings.Monitors == "all" ? 1 : 0;
             StatusSwitch.IsChecked = settings.ShowSessionStatus;
             VideoSwitch.IsChecked = settings.SessionVideo;
-            VideoSwitch.IsEnabled = H264Codec.IsSupported;
+            VideoRow.IsVisible = H264Codec.IsSupported; // Cisco has no decoder for Linux
             VideoStateText.Text = H264Codec.StateText;
             FullBarChoice.SelectedIndex = settings.FullScreenBar == "always" ? 1 : 0;
             SshSystemSwitch.IsChecked = settings.SshInSystemTerminal;

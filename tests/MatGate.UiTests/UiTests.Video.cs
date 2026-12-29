@@ -23,6 +23,13 @@ public sealed partial class UiTests
         window.ShowSettings(SettingsPage.SessionsTab);
         Settle(window);
         var page = window.SettingsPage;
+        Assert.Equal(H264Codec.IsSupported, page.VideoRow.IsVisible);
+        if (!H264Codec.IsSupported)
+        {
+            window.Close(); // Linux: Cisco has no decoder
+            return;
+        }
+
         Assert.True(page.VideoSwitch.IsChecked);
         Assert.Contains(H264Codec.Notice, page.VideoRow.Description, StringComparison.Ordinal);
         page.VideoRow.BringIntoView();
@@ -58,7 +65,12 @@ public sealed partial class UiTests
             Assert.False(Card(SessionHub.Open(direct)).IsVisible);
             var view = SessionHub.Open(onMatgate);
             var card = Card(view);
-            Assert.True(card.IsVisible);
+            Assert.Equal(H264Codec.IsSupported, card.IsVisible);
+            if (!H264Codec.IsSupported)
+            {
+                return; // Linux: Cisco has no decoder, and only the video is made smaller
+            }
+
             Save(window, "session-quality");
             card.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Settle(window);

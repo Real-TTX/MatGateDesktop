@@ -732,6 +732,11 @@ public sealed class MatgateTests
     [Fact]
     public async Task ASessionOnMatgateComesAsVideoAndAPictureMadeSmallerCoversTheWholeDesktop()
     {
+        if (!H264Codec.IsSupported)
+        {
+            return; // Linux: Cisco has no decoder, the tiles stay
+        }
+
         using var data = new TestData();
         H264Codec.LibraryForTests = await DecoderAsync();
         var matgate = new FakeMatgate();
@@ -842,7 +847,7 @@ public sealed class MatgateTests
         UltraLow.Choose(direct.Id, true);
         UltraLow.Choose(onMatgate.Id, true);
         Assert.False(UltraLow.IsChosen(direct)); // nobody makes the picture smaller there
-        Assert.True(UltraLow.IsChosen(onMatgate));
+        Assert.Equal(H264Codec.IsSupported, UltraLow.IsChosen(onMatgate));
         UltraLow.Choose(onMatgate.Id, false);
         Assert.False(UltraLow.IsChosen(onMatgate));
     }
