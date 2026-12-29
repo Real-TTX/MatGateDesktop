@@ -34,7 +34,7 @@ public static class AppPaths
     public static string MatgateDirectory => Path.Combine(DataDirectory, "matgate");
 
     /// <summary>Files opened from a file connection (to view or edit them with their program); emptied when MatGate starts.</summary>
-    public static string TemporaryDirectory => Path.Combine(Path.GetTempPath(), AppInfo.ProductName + (HasOverride ? "-" + Path.GetFileName(DataDirectory) : ""));
+    public static string TemporaryDirectory => Business.LinuxFiles.TemporaryFolder(AppInfo.ProductName + (HasOverride ? "-" + Path.GetFileName(DataDirectory) : ""));
 
     /// <summary>The host keys of the SSH servers this computer trusts (per computer).</summary>
     public static string KnownHostsFile => Path.Combine(DataDirectory, "known_hosts.json");
