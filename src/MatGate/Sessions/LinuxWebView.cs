@@ -53,7 +53,7 @@ internal sealed unsafe class LinuxWebView : NativeControlHost
     private IntPtr _window, _view, _context, _parent;
     private nuint _xid;
 
-    static LinuxWebView() => Window.WindowOpenedEvent.AddClassHandler<Window>((window, _) => GiveKeysTo(window));
+    static LinuxWebView() => Window.WindowOpenedEvent.AddClassHandler<Window>((window, _) => Dispatcher.UIThread.Post(() => GiveKeysTo(window))); // the event comes before the window has its owner
 
     /// <summary>What is missing on this computer ("libwebkit2gtk-4.1.so.0"), or null when the browser can start.</summary>
     public static string? Missing => Problem.Value;
@@ -227,6 +227,7 @@ internal sealed unsafe class LinuxWebView : NativeControlHost
                 if (focused == around || Pages.ContainsKey(focused))
                 {
                     SetInputFocus((nuint)(nint)handle.Handle);
+                    AskToActivate((nuint)(nint)handle.Handle);
                 }
             });
             return true;
@@ -240,6 +241,31 @@ internal sealed unsafe class LinuxWebView : NativeControlHost
         const int RevertToParent = 2;
         XSetInputFocus(gdk_x11_display_get_xdisplay(display), window, RevertToParent, 0);
         gdk_x11_display_error_trap_pop_ignored(display);
+    }
+
+    /// <summary>
+    /// Avalonia goes by the window the manager calls the active one, so it is asked as a task bar asks (2): from a program (1) it would refuse a request
+    /// whose last key is older than the one the page has had.
+    /// </summary>
+    private static void AskToActivate(nuint window)
+    {
+        const int ClientMessage = 33;
+        const nint RedirectAndNotify = (1 << 20) | (1 << 19);
+        var display = gdk_x11_display_get_xdisplay(gdk_display_get_default());
+        var message = new ActivateMessage { Type = ClientMessage, Window = window, MessageType = XInternAtom(display, "_NET_ACTIVE_WINDOW", 0), Format = 32, Source = 2 };
+        XSendEvent(display, XDefaultRootWindow(display), 0, RedirectAndNotify, ref message);
+        XFlush(display);
+    }
+
+    /// <summary>An XClientMessageEvent, as large as an XEvent.</summary>
+    [StructLayout(LayoutKind.Explicit, Size = 192)]
+    private struct ActivateMessage
+    {
+        [FieldOffset(0)] public int Type;
+        [FieldOffset(32)] public nuint Window;
+        [FieldOffset(40)] public nuint MessageType;
+        [FieldOffset(48)] public int Format;
+        [FieldOffset(56)] public nint Source;
     }
 
     // ---------------------------------------------------------------- the thread of GTK
@@ -428,6 +454,10 @@ internal sealed unsafe class LinuxWebView : NativeControlHost
     [DllImport(Gdk)] private static extern int gdk_event_get_keyval(IntPtr pressed, out uint key);
     [DllImport(Gdk)] private static extern int gdk_event_get_state(IntPtr pressed, out uint state);
     [DllImport(X11)] private static extern int XGetInputFocus(IntPtr display, out nuint window, out int revertTo);
+    [DllImport(X11)] private static extern nuint XInternAtom(IntPtr display, [MarshalAs(UnmanagedType.LPStr)] string name, int onlyIfExists);
+    [DllImport(X11)] private static extern nuint XDefaultRootWindow(IntPtr display);
+    [DllImport(X11)] private static extern int XSendEvent(IntPtr display, nuint window, int propagate, nint mask, ref ActivateMessage message);
+    [DllImport(X11)] private static extern int XFlush(IntPtr display);
     [DllImport(X11)] private static extern int XSetInputFocus(IntPtr display, nuint window, int revertTo, nuint time);
     [DllImport(Gtk)] private static extern void gtk_disable_setlocale();
     [DllImport(Gtk)] private static extern int gtk_init_check(IntPtr count, IntPtr arguments);
