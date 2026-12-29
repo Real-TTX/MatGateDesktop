@@ -83,7 +83,7 @@ program); closing the main window then ends MatGate – with connected sessions 
   their apphost's, and macOS then takes MatGate for MatLauncher and never asks for "Lokales Netzwerk" (Apple TN3179; seen in the log of UserEventAgent, 22.12.2026).
 - **Linux** (x86-64): `scripts/package-linux.sh` builds `MatGate-linux-x64.tar.gz` with its `install.sh` (no root, `~/.local/opt/MatGate`; the app's own values in
   `scripts/linux-app.conf`), `scripts/smoke-linux.sh` installs and starts it on an empty desktop in the CI job `linux`. Websites run in `Sessions/LinuxBrowser` (WebKitGTK 4.1).
-  The three scripts and `LinuxApp.cs`, `LinuxWebView.cs` are COPIES from MatLauncher (`tools/linux`; package, places and limits: its docs/LINUX.md): never edit them here, change
+  The three scripts and `LinuxApp.cs`, `LinuxWebView.cs`, `LinuxFiles.cs` (temporary files belong to one user) are COPIES from MatLauncher (`tools/linux`; package, places and limits: its docs/LINUX.md): never edit them here, change
   them there and run `node tools/linux/copy.mjs ../MatGateDesktop`.
 
 ## Map
