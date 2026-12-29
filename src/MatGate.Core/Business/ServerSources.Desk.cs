@@ -128,7 +128,7 @@ public static partial class ServerSources
             throw new BusinessException(T("Die Notiz ist zu lang (höchstens 200 Zeichen).", "The note is too long (at most 200 characters)."), "Note");
         }
 
-        var (token, account) = Token(source);
+        var (account, token) = await DeskServers.RequireSignedInAsync(source.Desk!.Id, cancellationToken);
         using var http = DeskServers.CreateHttp(token);
         using var response = await SendAsync(account, () => http.PostAsJsonAsync(account.ServerUrl + DeskApi.InvitesPath, new InviteRequest(text.Length > 0 ? text : null), DeskApi.Json, cancellationToken));
         var invite = await response.Content.ReadFromJsonAsync<InviteResponse>(DeskApi.Json, cancellationToken)
@@ -147,7 +147,7 @@ public static partial class ServerSources
             throw new BusinessException(T("Dieser Server kann Einladungen nicht zurücknehmen (erst MatDesk mit „invites“).", "This server cannot take invitations back (only a MatDesk with “invites”)."));
         }
 
-        var (token, account) = Token(source);
+        var (account, token) = await DeskServers.RequireSignedInAsync(source.Desk!.Id, cancellationToken);
         using var http = DeskServers.CreateHttp(token);
         using var _ = await SendAsync(account, () => http.DeleteAsync($"{account.ServerUrl}{DeskApi.InvitesPath}/{Uri.EscapeDataString(code)}", cancellationToken));
         MadeHere.AddOrUpdate(source.Id, [], (_, list) => [.. list.Where(invite => invite.Code != code)]);
@@ -243,15 +243,9 @@ public static partial class ServerSources
         return source;
     }
 
-    private static (string Token, DeskAccount Account) Token(ServerSource source)
-    {
-        var (account, token) = DeskServers.RequireSignedIn(source.Desk!.Id);
-        return (token, account);
-    }
-
     private static async Task<T?> GetAsync<T>(ServerSource source, string path, CancellationToken cancellationToken)
     {
-        var (token, account) = Token(source);
+        var (account, token) = await DeskServers.RequireSignedInAsync(source.Desk!.Id, cancellationToken);
         using var http = DeskServers.CreateHttp(token);
         using var response = await SendAsync(account, () => http.GetAsync(account.ServerUrl + path, cancellationToken));
         return await response.Content.ReadFromJsonAsync<T>(DeskApi.Json, cancellationToken);

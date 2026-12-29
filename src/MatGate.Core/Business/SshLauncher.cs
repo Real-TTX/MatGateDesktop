@@ -23,7 +23,7 @@ public static class SshLauncher
             throw new BusinessException(T("Nur SSH-Verbindungen öffnen ein Terminal.", "Only SSH connections open a terminal."));
         }
 
-        var login = SessionTargets.LoginOf(connection);
+        var login = SessionTargets.UserOf(connection);
         var arguments = new List<string>();
         var port = through?.Port ?? connection.EffectivePort;
         if (port != 22)

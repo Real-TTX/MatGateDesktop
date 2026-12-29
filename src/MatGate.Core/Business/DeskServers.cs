@@ -230,6 +230,7 @@ public static class DeskServers
     public static async Task SignOutAsync(Guid id, CancellationToken cancellationToken = default)
     {
         var account = Require(id);
+        await TokenStore.UnlockAsync(id.ToString("D"), SecretKind.Desk).WaitAsync(cancellationToken);
         if (ReadToken(account) is { } token)
         {
             try
@@ -270,8 +271,17 @@ public static class DeskServers
             ?? throw new BusinessException(string.IsNullOrWhiteSpace(serverUrl)
                 ? T("Das Desk-Konto dieser Verbindung ist auf diesem Computer nicht eingerichtet (Server › Server hinzufügen).", "The desk account of this connection is not set up on this computer (Servers › Add server).")
                 : F("Der Desk-Server {0} ist auf diesem Computer nicht eingerichtet (Server › Server hinzufügen).", "The desk server {0} is not set up on this computer (Servers › Add server).", serverUrl));
-        var token = ReadToken(account) ?? throw new BusinessException(F("Dieser Computer ist bei „{0}“ nicht angemeldet (Server › Anmelden).", "This computer is not signed in at “{0}” (Servers › Sign in).", account.Name));
+        var token = ReadToken(account) ?? throw new BusinessException(account.IsSignedIn && TokenStore.IsLocked(account.Id.ToString("D"), SecretKind.Desk)
+            ? TokenStore.KeyringLocked
+            : F("Dieser Computer ist bei „{0}“ nicht angemeldet (Server › Anmelden).", "This computer is not signed in at “{0}” (Servers › Sign in).", account.Name));
         return (account, token);
+    }
+
+    /// <summary>The same for a call of the window: on Linux a closed keyring asks for its password first, and the window goes on meanwhile.</summary>
+    internal static async Task<(DeskAccount Account, string Token)> RequireSignedInAsync(Guid id, CancellationToken cancellationToken)
+    {
+        await TokenStore.UnlockAsync(id.ToString("D"), SecretKind.Desk).WaitAsync(cancellationToken);
+        return RequireSignedIn(id);
     }
 
     internal static HttpClient CreateHttp(string? token = null)

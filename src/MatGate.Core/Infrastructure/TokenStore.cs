@@ -93,6 +93,16 @@ internal static class TokenStore
         }
     }
 
+    /// <summary>Linux: the secret is there, but its keyring is closed (a computer that signs in without a password). Never asks.</summary>
+    public static bool IsLocked(string account, SecretKind kind) => OperatingSystem.IsLinux() && !_useTestStore && Business.LinuxApp.IsSecretLocked(ServiceOf(kind), account);
+
+    /// <summary>Linux: a closed keyring asks for its password beside the thread of the window, which does not wait in <see cref="Read"/> after that.</summary>
+    public static Task UnlockAsync(string account, SecretKind kind) =>
+        OperatingSystem.IsLinux() && !_useTestStore ? Business.LinuxApp.UnlockAsync(ServiceOf(kind), account) : Task.CompletedTask;
+
+    /// <summary>What an action says that needs a secret of a closed keyring.</summary>
+    public static string KeyringLocked => T("Der Schlüsselbund ist gesperrt. Bitte MatGate neu starten und sein Kennwort eingeben.", "The keyring is locked. Please restart MatGate and enter its password.");
+
     public static void Delete(string account, SecretKind kind = SecretKind.Cloud)
     {
         if (_useTestStore)

@@ -91,8 +91,8 @@ public static class MatgateRelay
 
         var account = (connection.MatgateAccountId is { } accountId ? MatgateService.Find(accountId) : null)
             ?? throw new BusinessException(T("Der MatGate-Server dieser Verbindung ist auf diesem Computer nicht eingerichtet (Gateway › Verbinden über).", "The MatGate server of this connection is not set up on this computer (Gateway › Connect via)."));
-        var token = MatgateService.ReadToken(account)
-            ?? throw new BusinessException(F("Dieser Computer ist bei „{0}“ nicht angemeldet (MatGate-Server › Anmelden).", "This computer is not signed in at “{0}” (MatGate servers › Sign in).", account.Name));
+        var token = await MatgateService.RequireTokenAsync(account, cancellationToken,
+            F("Dieser Computer ist bei „{0}“ nicht angemeldet (MatGate-Server › Anmelden).", "This computer is not signed in at “{0}” (MatGate servers › Sign in).", account.Name));
         if (connection.MatgateConnectionId is not { } matgateConnection)
         {
             throw new BusinessException(T("Bitte unter „Gateway“ die Verbindung auf dem MatGate-Server wählen, über die verbunden wird.", "Please choose under “Gateway” the connection on the MatGate server to connect through."));

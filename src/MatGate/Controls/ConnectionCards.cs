@@ -210,7 +210,7 @@ public static class ConnectionCards
     private static StackPanel NameAndAddress(RemoteConnection connection, bool withUser)
     {
         var details = Protocols.Address(connection);
-        if (withUser && SessionTargets.LoginOf(connection) is { UserName.Length: > 0 } login)
+        if (withUser && SessionTargets.UserOf(connection) is { UserName.Length: > 0 } login)
         {
             details += " · " + (login.Domain.Length > 0 ? $"{login.Domain}\\{login.UserName}" : login.UserName);
         }

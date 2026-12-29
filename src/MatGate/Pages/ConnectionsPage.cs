@@ -90,7 +90,7 @@ public sealed class ConnectionsPage : UserControl
         };
         _new.Click += (_, _) => Ui.MainOf(this)?.ShowConnectionForm(null, FolderFilter);
         _edit.Click += (_, _) => Edit();
-        _duplicate.Click += (_, _) => Duplicate();
+        _duplicate.Click += async (_, _) => await DuplicateAsync();
         _import.Click += async (_, _) => await ImportAsync();
         _export.Click += async (_, _) => await ExportAsync();
         _delete.Click += async (_, _) =>
@@ -225,7 +225,7 @@ public sealed class ConnectionsPage : UserControl
         }
     }
 
-    private void Duplicate()
+    private async Task DuplicateAsync()
     {
         if (_layout.SelectedItem is not { } connection)
         {
@@ -234,6 +234,7 @@ public sealed class ConnectionsPage : UserControl
 
         try
         {
+            await SshKeys.UnlockAsync(connection.Id);
             var copy = LibraryService.DuplicateConnection(connection.Id);
             Ui.MainOf(this)?.ShowConnectionForm(copy.Id);
         }

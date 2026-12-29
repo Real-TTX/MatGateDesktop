@@ -541,7 +541,11 @@ public sealed class ConnectionTree : UserControl
             if (!locked)
             {
                 items.Add(Item("edit", T("Bearbeiten", "Edit"), () => main()?.ShowConnectionForm(connection.Id)));
-                items.Add(Item("copy", T("Duplizieren", "Duplicate"), () => Run(() => main()?.ShowConnectionForm(LibraryService.DuplicateConnection(connection.Id).Id))));
+                items.Add(Item("copy", T("Duplizieren", "Duplicate"), async () =>
+                {
+                    await SshKeys.UnlockAsync(connection.Id);
+                    Run(() => main()?.ShowConnectionForm(LibraryService.DuplicateConnection(connection.Id).Id));
+                }));
                 items.Add(Item("star", connection.IsFavorite ? T("Aus den Favoriten nehmen", "Remove from favorites") : T("Zu den Favoriten", "Add to favorites"),
                     () => Run(() => LibraryService.SetFavorite(connection.Id, !connection.IsFavorite))));
                 items.Add(new Separator());

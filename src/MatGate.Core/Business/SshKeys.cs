@@ -135,8 +135,13 @@ public static class SshKeys
 
         var slot = Slot(connectionId);
         var stored = LibraryStore.ProtectedPassword(slot);
-        return stored is null ? null : TokenStore.Read(slot.ToString("D"), stored, SecretKind.Vault);
+        var key = stored is null ? null : TokenStore.Read(slot.ToString("D"), stored, SecretKind.Vault);
+        return key is null && stored is not null && TokenStore.IsLocked(slot.ToString("D"), SecretKind.Vault) ? throw new BusinessException(TokenStore.KeyringLocked) : key;
     }
+
+    /// <summary>Linux: before the thread of the window reads the stored key, a closed keyring asks for its password, and the window goes on meanwhile.</summary>
+    public static Task UnlockAsync(Guid connectionId) =>
+        IsStored(connectionId) ? TokenStore.UnlockAsync(Slot(connectionId).ToString("D"), SecretKind.Vault) : Task.CompletedTask;
 
     // The vault holds secrets by id: a connection's key has an id of its own, made from the connection's (never one of a credential).
     private static Guid Slot(Guid connectionId) => new(MD5.HashData(Encoding.UTF8.GetBytes("ssh-key/" + connectionId.ToString("D"))));

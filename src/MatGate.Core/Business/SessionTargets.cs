@@ -13,16 +13,18 @@ public sealed record SessionLogin(string UserName, string Domain, string Passwor
 /// </summary>
 public static class SessionTargets
 {
-    /// <summary>The login of a connection: its saved credentials (with the password when this computer has it) or its own user.</summary>
+    /// <summary>The login of a connection: its saved credentials (with the password when this computer has it) or its own user. Not for the thread of the window: the keyring of Linux may ask.</summary>
     public static SessionLogin LoginOf(RemoteConnection connection)
     {
-        if (connection.CredentialId is { } credentialId && CredentialService.Find(credentialId) is { } credential)
-        {
-            return new SessionLogin(credential.UserName, credential.Domain, CredentialService.ReadPassword(credentialId) ?? "", credentialId);
-        }
-
-        return new SessionLogin(connection.UserName, connection.Domain, "", null);
+        var user = UserOf(connection);
+        return user.CredentialId is { } credentialId ? user with { Password = CredentialService.ReadPassword(credentialId) ?? "" } : user;
     }
+
+    /// <summary>Who signs in, for what is shown: the login without its password, which is not read.</summary>
+    public static SessionLogin UserOf(RemoteConnection connection) =>
+        connection.CredentialId is { } credentialId && CredentialService.Find(credentialId) is { } credential
+            ? new SessionLogin(credential.UserName, credential.Domain, "", credentialId)
+            : new SessionLogin(connection.UserName, connection.Domain, "", null);
 
     /// <summary>
     /// The engine's target for an RDP or VNC connection. A connection "über Matgate" goes to the local end of its relay
@@ -121,7 +123,7 @@ public static class SessionTargets
             Port = connection.EffectivePort,
             UserName = userName,
             Password = password,
-            Domain = domain.Length > 0 ? domain : connection.Domain.Length > 0 ? connection.Domain : LoginOf(connection).Domain,
+            Domain = domain.Length > 0 ? domain : connection.Domain.Length > 0 ? connection.Domain : UserOf(connection).Domain,
             PrivateKey = key,
             FileRootPath = connection.RootPath,
             IgnoreCertificate = connection.IgnoreCertificate,

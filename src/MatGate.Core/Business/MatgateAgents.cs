@@ -17,7 +17,7 @@ public static class MatgateAgents
     /// <summary>What the agent offers now, straight from Matgate.</summary>
     public static async Task<AgentStatus> StatusAsync(Guid accountId, Guid connectionId, CancellationToken cancellationToken = default)
     {
-        var (account, token, id) = MatgateService.SignedInFor(new RemoteConnection { MatgateAccountId = accountId, MatgateConnectionId = connectionId });
+        var (account, token, id) = await MatgateService.SignedInForAsync(new RemoteConnection { MatgateAccountId = accountId, MatgateConnectionId = connectionId }, cancellationToken);
         try
         {
             using var http = MatgateService.CreateHttp(token);
@@ -58,7 +58,7 @@ public static class MatgateAgents
     public static async Task<RemoteConnection> OpenAsync(RemoteConnection agent, ConnectionKind? kind = null, CancellationToken cancellationToken = default)
     {
         AccessPolicy.EnsureMatgateAllowed();
-        var (account, _, id) = MatgateService.SignedInFor(agent);
+        var (account, _, id) = await MatgateService.SignedInForAsync(agent, cancellationToken);
         var status = await StatusAsync(account.Id, id, cancellationToken);
         if (!status.IsOnline)
         {

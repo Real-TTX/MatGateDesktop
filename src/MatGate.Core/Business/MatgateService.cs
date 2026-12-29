@@ -143,6 +143,7 @@ public static class MatgateService
     public static async Task SignOutAsync(Guid id, CancellationToken cancellationToken = default)
     {
         var account = Require(id);
+        await TokenStore.UnlockAsync(id.ToString("D"), SecretKind.Matgate).WaitAsync(cancellationToken);
         if (ReadToken(account) is { } token)
         {
             try
@@ -175,7 +176,7 @@ public static class MatgateService
     {
         AccessPolicy.EnsureMatgateAllowed();
         var account = Require(id);
-        var token = ReadToken(account) ?? throw new BusinessException(F("Bitte zuerst bei „{0}“ anmelden.", "Please sign in at “{0}” first.", account.Name));
+        var token = await RequireTokenAsync(account, cancellationToken);
 
         // Its version along with it: an older Matgate lists no files, websites and databases (the Matgate page says so).
         await CheckAsync(account.ServerUrl, id, cancellationToken);
@@ -412,7 +413,7 @@ public static class MatgateService
         var account = Require(accountId);
         seen ??= matgateConnectionId is { } known ? FindConnection(accountId, known) : null;
         var checkedDraft = CheckLogin(CheckDraft(draft), account, seen);
-        var token = ReadToken(account) ?? throw new BusinessException(F("Bitte zuerst bei „{0}“ anmelden.", "Please sign in at “{0}” first.", account.Name));
+        var token = await RequireTokenAsync(account, cancellationToken);
         var body = matgateConnectionId is null ? NewBody(checkedDraft) : ChangedBody(checkedDraft, seen);
         if (body.Count == 0 && seen is not null)
         {
@@ -495,7 +496,7 @@ public static class MatgateService
         AccessPolicy.EnsureMatgateAllowed();
         AccessPolicy.EnsureConfigurationEditable();
         var account = Require(accountId);
-        var token = ReadToken(account) ?? throw new BusinessException(F("Bitte zuerst bei „{0}“ anmelden.", "Please sign in at “{0}” first.", account.Name));
+        var token = await RequireTokenAsync(account, cancellationToken);
         try
         {
             using var http = CreateHttp(token);
@@ -780,15 +781,38 @@ public static class MatgateService
         AccessPolicy.EnsureMatgateAllowed();
         var account = (connection.MatgateAccountId is { } accountId ? Find(accountId) : null)
             ?? throw new BusinessException(T("Der MatGate-Server dieser Verbindung ist auf diesem Computer nicht eingerichtet (Gateway › Verbinden über).", "The MatGate server of this connection is not set up on this computer (Gateway › Connect via)."));
-        var token = ReadToken(account)
-            ?? throw new BusinessException(F("Dieser Computer ist bei „{0}“ nicht angemeldet (MatGate-Server › Anmelden).", "This computer is not signed in at “{0}” (MatGate servers › Sign in).", account.Name));
+        var token = RequireToken(account, F("Dieser Computer ist bei „{0}“ nicht angemeldet (MatGate-Server › Anmelden).", "This computer is not signed in at “{0}” (MatGate servers › Sign in).", account.Name));
         return (account, token, connection.MatgateConnectionId
             ?? throw new BusinessException(T("Bitte unter „Gateway“ die Verbindung auf dem MatGate-Server wählen.", "Please choose the connection on the MatGate server under “Gateway”.")));
+    }
+
+    /// <summary>The same for a call of the window (<see cref="RequireTokenAsync"/>).</summary>
+    internal static async Task<(MatgateAccount Account, string Token, Guid ConnectionId)> SignedInForAsync(RemoteConnection connection, CancellationToken cancellationToken)
+    {
+        if (connection.MatgateAccountId is { } accountId)
+        {
+            await TokenStore.UnlockAsync(accountId.ToString("D"), SecretKind.Matgate).WaitAsync(cancellationToken);
+        }
+
+        return SignedInFor(connection);
     }
 
     /// <summary>The device token of a signed-in account (for the relay).</summary>
     internal static string? ReadToken(MatgateAccount account) =>
         account.IsSignedIn ? TokenStore.Read(account.Id.ToString("D"), account.ProtectedToken, SecretKind.Matgate) : null;
+
+    /// <summary>The device token for a call; <paramref name="notSignedIn"/> (or a sentence of its own) when this computer is not signed in there.</summary>
+    internal static string RequireToken(MatgateAccount account, string? notSignedIn = null) =>
+        ReadToken(account) ?? throw new BusinessException(account.IsSignedIn && TokenStore.IsLocked(account.Id.ToString("D"), SecretKind.Matgate)
+            ? TokenStore.KeyringLocked
+            : notSignedIn ?? F("Bitte zuerst bei „{0}“ anmelden.", "Please sign in at “{0}” first.", account.Name));
+
+    /// <summary>The same for a call of the window: on Linux a closed keyring asks for its password first, and the window goes on meanwhile.</summary>
+    internal static async Task<string> RequireTokenAsync(MatgateAccount account, CancellationToken cancellationToken, string? notSignedIn = null)
+    {
+        await TokenStore.UnlockAsync(account.Id.ToString("D"), SecretKind.Matgate).WaitAsync(cancellationToken);
+        return RequireToken(account, notSignedIn);
+    }
 
     /// <summary>Windows' keyboard layout id (KLID) of Matgate's layout names (Matgate's DisplayBridge.KeyboardLayoutId).</summary>
     public static uint KeyboardLayoutId(string? layout) => (layout ?? "").Trim().ToLowerInvariant() switch
