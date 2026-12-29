@@ -39,4 +39,11 @@
     <ProjectReference Include="..\..\external\Matgate\Mat.Remote\Mat.Remote.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- The direct connection of a desk session in the local network (MatgateScreen.Lan.cs) and its wire: Matgate's own files, compiled in here. The project they
+         live in, Mat.Agent, is a whole agent (screen capture, sound, WinForms) that a viewer has no use for. -->
+    <Compile Include="..\..\external\Matgate\agent\Mat.Agent\Desk\DeskLan.cs" Link="Matgate\DeskLan.cs" />
+    <Compile Include="..\..\external\Matgate\Mat.Desk.Server\Wire\AgentWire.cs" Link="Matgate\AgentWire.cs" />
+  </ItemGroup>
+
 </Project>

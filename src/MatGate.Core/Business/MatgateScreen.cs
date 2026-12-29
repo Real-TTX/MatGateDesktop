@@ -48,8 +48,8 @@ public sealed partial class MatgateScreen : IScreenBackend, IScreenMeter
     /// <summary>Bytes of Matgate's messages (the picture comes compressed).</summary>
     public long BytesReceived => Interlocked.Read(ref _received);
 
-    /// <summary>The round trip to Matgate; the way on to the remote desktop is Matgate's.</summary>
-    public TimeSpan? RoundTrip => MatgateRelay.RoundTripOf(_socket);
+    /// <summary>The round trip to Matgate; the way on to the remote desktop is Matgate's. Null while the pictures come directly: nobody measures that way.</summary>
+    public TimeSpan? RoundTrip => IsDirect ? null : MatgateRelay.RoundTripOf(_socket);
 
     /// <summary>How far the remote desktop is from Matgate, as Matgate last told (screen.stats hostRtt; null: not told).</summary>
     public TimeSpan? HostRoundTrip { get; private set; }
@@ -240,6 +240,7 @@ public sealed partial class MatgateScreen : IScreenBackend, IScreenMeter
     public async ValueTask DisposeAsync()
     {
         _stop.Cancel();
+        EndLan();
         _ready.TrySetCanceled();
         _ended.TrySetResult(null);
         if (_socket is { } socket)
@@ -335,6 +336,7 @@ public sealed partial class MatgateScreen : IScreenBackend, IScreenMeter
         CloseDecoder();
         _ready.TrySetException(new ScreenException(reason ?? T("Der MatGate-Server hat die Sitzung beendet.", "The MatGate server ended the session.")));
         _ended.TrySetResult(reason);
+        EndLan();
     }
 
     private void Handle(string op, JsonObject data, ReadOnlyMemory<byte> payload)
@@ -343,6 +345,9 @@ public sealed partial class MatgateScreen : IScreenBackend, IScreenMeter
         {
             case DeskOps.Auth or DeskOps.Accepted or DeskOps.Mode when _desk is not null:
                 HandleDesk(op, data);
+                break;
+            case DeskLanOps.Offer or DeskLanOps.State when _desk is not null:
+                HandleLan(op, data);
                 break;
             case "screen.ready":
                 WatchOnly = data["watchOnly"]?.GetValue<bool>() == true;
@@ -364,11 +369,19 @@ public sealed partial class MatgateScreen : IScreenBackend, IScreenMeter
                 }
 
                 _ready.TrySetResult();
+                StartLan();
                 break;
             case "screen.monitor":
+                bool waveEnds;
                 lock (_frameGate)
                 {
                     Allocate(Number(data, "width"), Number(data, "height"));
+                    waveEnds = WaveEnds(ScreenText(data, "picture"));
+                }
+
+                if (waveEnds)
+                {
+                    EndLan();
                 }
 
                 break;
@@ -511,6 +524,11 @@ public sealed partial class MatgateScreen : IScreenBackend, IScreenMeter
         var (screenWidth, screenHeight) = (Number(data, "screenWidth"), Number(data, "screenHeight"));
         lock (_frameGate)
         {
+            if (_waveShown)
+            {
+                return null;
+            }
+
             if (screenWidth != _width || screenHeight != _height)
             {
                 Allocate(screenWidth, screenHeight);
@@ -555,7 +573,13 @@ public sealed partial class MatgateScreen : IScreenBackend, IScreenMeter
         _height = height;
     }
 
-    private void Post(string op, JsonObject data) => _ = SendAsync(op, data, default);
+    private void Post(string op, JsonObject data)
+    {
+        if (!SendDirect(op, data))
+        {
+            _ = SendAsync(op, data, default);
+        }
+    }
 
     private async Task SendAsync(string op, JsonObject data, ReadOnlyMemory<byte> payload = default)
     {

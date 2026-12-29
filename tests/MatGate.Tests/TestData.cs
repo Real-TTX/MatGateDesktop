@@ -30,16 +30,26 @@ internal sealed class TestData : IDisposable
         DeskServers.HandlerForTests = null;
         ServerSources.ForgetAllForTests();
         MatgateRelay.ConnectForTests = null;
+        ResetLan();
         CloudSyncService.ResetForTests();
     }
 
     public string Folder { get; }
+
+    private static void ResetLan()
+    {
+        Mat.Remote.Contracts.Desk.DeskLanAddresses.AllowLoopback = false;
+        MatgateScreen.OpenLanListener = () => null; // never a port in the local network: the firewall of this computer would ask
+        MatgateScreen.PyrowaveProblem = () => "no PyroWave in tests";
+        MatgateScreen.LanOfferWait = TimeSpan.FromSeconds(15);
+    }
 
     public void Dispose()
     {
         H264Codec.ResetForTests();
         CloudSyncService.Stop();
         MatgateRelay.CloseAll();
+        ResetLan();
         MatgateRelay.ConnectForTests = null;
         CloudClient.HandlerForTests = null;
         MatgateService.HandlerForTests = null;
