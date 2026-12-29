@@ -49,6 +49,7 @@ public sealed partial class LanguageTests : IDisposable
         SampleData.Create();
         SampleData.CreateFilesWebDatabase();
         SampleData.CreateDesk();
+        SampleData.CreateAgent();
         var data = DataTexts();
         var found = new SortedSet<string>(StringComparer.Ordinal);
         var window = new MainWindow { Width = 1360, Height = 860 }.HiddenOnExit();
@@ -118,7 +119,7 @@ public sealed partial class LanguageTests : IDisposable
             window.ServerForm.Layout.Tabs.SelectedIndex = 0;
             window.ShowServerConnections(SampleData.MatgateAccountId);
             Look("Connections of a server");
-            foreach (var id in new Guid?[] { SampleData.MatgateSqlId, SampleData.MatgateErpId, SampleData.MatgateGitId, SampleData.MatgateWatchId, null })
+            foreach (var id in new Guid?[] { SampleData.MatgateSqlId, SampleData.MatgateErpId, SampleData.MatgateGitId, SampleData.MatgateWatchId, SampleData.MatgateAgentId, null })
             {
                 window.ShowMatgateConnectionForm(SampleData.MatgateAccountId, id);
                 for (var tab = 0; tab < window.MatgateConnectionForm.Layout.Tabs.ItemCount; tab++)

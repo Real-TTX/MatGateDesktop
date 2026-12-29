@@ -15,27 +15,37 @@ public delegate Task<LoginAnswer?> AskSignIn(string userName, bool failed, bool 
 /// A file connection (SFTP, FTP, SMB, WebDAV) as the file manager tab uses it: Mat.Remote's <see cref="RemoteFiles"/> and
 /// <see cref="FileOperations"/> - the very code of Matgate's file manager - with MatGate's login (vault or asked) and, über Matgate,
 /// its relay. Every operation opens its own connection to the server (as in Matgate); local files come and go only through here.
+/// The files of an agent are on Matgate's side of the wire: <see cref="AgentFileStore"/> asks Matgate for them, without a login of its own.
 /// </summary>
 public sealed class FileSession
 {
     private const int Attempts = 3;
 
-    private FileSession(RemoteConnection connection, FileTarget target)
+    // Where the files are: two sessions of the same place copy and move there without a detour.
+    private readonly object _place;
+
+    private FileSession(RemoteConnection connection, IFileStore store, object place)
     {
         Connection = connection;
-        Target = target;
-        Store = new RemoteFileStore(target);
+        Store = store;
+        _place = place;
     }
 
     public RemoteConnection Connection { get; }
-
-    public FileTarget Target { get; }
 
     public IFileStore Store { get; }
 
     /// <summary>Signs in (asking when the vault has no password or it is refused) and lists the top once.</summary>
     public static async Task<FileSession> OpenAsync(RemoteConnection connection, AskSignIn ask, CancellationToken cancellationToken)
     {
+        if (connection.Protocol.IsAgent())
+        {
+            var files = AgentFileStore.Of(connection);
+            var agent = new FileSession(connection, files, files.Place);
+            await agent.ListAsync("/", cancellationToken);
+            return agent;
+        }
+
         var login = SessionTargets.LoginOf(connection);
         var userName = login.UserName;
         var password = login.Password;
@@ -53,7 +63,7 @@ public sealed class FileSession
             }
 
             var target = await SessionTargets.FileTargetAsync(connection, userName.Length > 0 ? userName : "anonymous", password, cancellationToken, typed?.Domain ?? "");
-            var session = new FileSession(connection, target);
+            var session = new FileSession(connection, new RemoteFileStore(target), target);
             try
             {
                 await RemoteFiles.ListAsync(target, "/", cancellationToken);
@@ -96,14 +106,14 @@ public sealed class FileSession
     // ================================================================= reading
 
     public async Task<FileGatewayListResult> ListAsync(string path, CancellationToken cancellationToken) =>
-        await Guard(() => RemoteFiles.ListAsync(Target, path, cancellationToken));
+        await Guard(() => Store.ListAsync(path, cancellationToken));
 
     /// <summary>Downloads a file into a local file (the caller chose it).</summary>
     public async Task DownloadAsync(string path, string localFile, IProgress<long>? progress, CancellationToken cancellationToken)
     {
         await Guard(async () =>
         {
-            var download = await RemoteFiles.DownloadAsync(Target, path, cancellationToken);
+            var download = await Store.DownloadAsync(path, cancellationToken);
             await using (download.Content)
             await using (var file = File.Create(localFile))
             {
@@ -171,7 +181,7 @@ public sealed class FileSession
         {
             await using var file = File.OpenRead(localFile);
             await using var counting = new ProgressStream(file, progress);
-            await RemoteFiles.UploadAsync(Target, folder, counting, Path.GetFileName(localFile), cancellationToken);
+            await Store.UploadAsync(folder, counting, Path.GetFileName(localFile), cancellationToken);
             return 0;
         });
 
@@ -180,10 +190,10 @@ public sealed class FileSession
         await Guard(async () =>
         {
             var name = RemoteFiles.SafeFileName(Path.GetFileName(Path.TrimEndingDirectorySeparator(localFolder)));
-            var existing = (await RemoteFiles.ListAsync(Target, folder, cancellationToken)).Entries;
+            var existing = (await Store.ListAsync(folder, cancellationToken)).Entries;
             if (!existing.Any(entry => entry.IsDirectory && entry.Name == name))
             {
-                await RemoteFiles.CreateDirectoryAsync(Target, folder, name, cancellationToken);
+                await Store.CreateDirectoryAsync(folder, name, cancellationToken);
             }
 
             return await FileOperations.UploadTreeAsync(Store, localFolder, RemoteFiles.CombineVirtualPath(RemoteFiles.NormalizeVirtualPath(folder), name), cancellationToken);
@@ -198,17 +208,29 @@ public sealed class FileSession
         });
 
     public async Task CreateFolderAsync(string folder, string name, CancellationToken cancellationToken) =>
-        await Guard(async () => { await RemoteFiles.CreateDirectoryAsync(Target, folder, Name(name), cancellationToken); return 0; });
+        await Guard(async () => { await Store.CreateDirectoryAsync(folder, Name(name), cancellationToken); return 0; });
 
     public async Task CreateFileAsync(string folder, string name, CancellationToken cancellationToken) =>
-        await Guard(async () => { await RemoteFiles.CreateFileAsync(Target, folder, Name(name), cancellationToken); return 0; });
+        await Guard(async () =>
+        {
+            if (Store is RemoteFileStore remote)
+            {
+                await RemoteFiles.CreateFileAsync(remote.Target, folder, Name(name), cancellationToken);
+            }
+            else
+            {
+                await ((AgentFileStore)Store).CreateFileAsync(folder, Name(name), cancellationToken);
+            }
+
+            return 0;
+        });
 
     public async Task DeleteAsync(IReadOnlyList<string> paths, CancellationToken cancellationToken) =>
         await Guard(async () =>
         {
             foreach (var path in paths)
             {
-                await RemoteFiles.DeleteAsync(Target, path, cancellationToken);
+                await Store.DeleteAsync(path, cancellationToken);
             }
 
             return 0;
@@ -221,7 +243,7 @@ public sealed class FileSession
     public async Task<FileCopyResult> CopyToAsync(IReadOnlyList<string> paths, FileSession target, string folder, bool move, CancellationToken cancellationToken) =>
         await Guard(() =>
         {
-            var same = ReferenceEquals(this, target) || Target == target.Target;
+            var same = ReferenceEquals(this, target) || _place.Equals(target._place);
             return move
                 ? FileOperations.MoveAsync(Store, paths, target.Store, folder, same, cancellationToken)
                 : FileOperations.CopyAsync(Store, paths, target.Store, folder, same, cancellationToken: cancellationToken);

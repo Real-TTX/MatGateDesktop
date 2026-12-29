@@ -243,7 +243,7 @@ public sealed partial class MatgateEndToEndTests
         Assert.True(MatgateService.TakesLogin(account.Id));
 
         var key = System.Security.Cryptography.RSA.Create(2048).ExportRSAPrivateKeyPem();
-        foreach (var protocol in Enum.GetValues<ConnectionProtocol>().Where(protocol => protocol != ConnectionProtocol.Desk))
+        foreach (var protocol in Enum.GetValues<ConnectionProtocol>().Where(protocol => protocol is not (ConnectionProtocol.Desk or ConnectionProtocol.Agent)))
         {
             var kind = protocol.KindOf();
             var draft = new MatgateConnectionDraft

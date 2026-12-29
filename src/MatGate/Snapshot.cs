@@ -139,6 +139,7 @@ internal static class Snapshot
             SampleData.Create();
             SampleData.CreateFilesWebDatabase();
             SampleData.CreateDesk();
+            SampleData.CreateAgent();
             foreach (var theme in Themes)
             {
                 Application.Current.RequestedThemeVariant = theme == "dark" ? ThemeVariant.Dark : ThemeVariant.Light;

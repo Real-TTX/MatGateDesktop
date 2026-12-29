@@ -143,7 +143,7 @@ public sealed partial class SessionView
     {
         _quality = UltraLow.IsChosen(_connection) ? UltraLow.Name : QualityOf(_connection.Quality);
         _resolution = _connection.Resolution;
-        _soundOn = _connection.PlaySound && _connection.Protocol == ConnectionProtocol.Rdp;
+        _soundOn = _connection.PlaySound && HasSound;
 
         _display.Click += (_, _) => ShowDisplayChoice();
         _display.Flyout = new Flyout { Content = BuildDisplayPanel(), Placement = PlacementMode.BottomEdgeAlignedRight };
@@ -153,11 +153,14 @@ public sealed partial class SessionView
         ShowDisplayLabel();
 
         _sound.IsChecked = _soundOn;
-        _sound.IsVisible = _connection.Protocol == ConnectionProtocol.Rdp;
+        _sound.IsVisible = HasSound;
         AutomationProperties.SetName(_sound, T("Ton", "Sound"));
         _sound.IsCheckedChanged += (_, _) => SetSound(_sound.IsChecked == true);
         ShowSoundLabel();
     }
+
+    /// <summary>The sound of the other computer can play here.</summary>
+    private bool HasSound => _connection.Protocol == ConnectionProtocol.Rdp || (IsAgent && _connection.Kind == ConnectionKind.Screen);
 
     private void ShowDisplayLabel() => _display.Content = new IconLabel { Icon = "sliders", Text = F("Anzeige: {0}", "Display: {0}", QualityTitle(_quality)) };
 
@@ -202,7 +205,14 @@ public sealed partial class SessionView
 
         var done = Ui.Button("check", T("Fertig", "Done"), "MatButton.Primary");
         done.Click += (_, _) => _display.Flyout?.Hide();
-        var keep = Ui.Colored(T("Gilt sofort und bleibt für diese Verbindung.", "Applies at once and stays with this connection."), "Mat.TextMuted", 11.5);
+        // An agent shows its computer in the size it has.
+        var size = new StackPanel
+        {
+            Spacing = 10,
+            IsVisible = !IsAgent,
+            Children = { Section(T("Größe", "Size")), new WrapPanel { ItemSpacing = 8, LineSpacing = 8, Children = { _sizeChoice, _fixedChoice } } },
+        };
+        var keep = Ui.Colored(IsAgent ? T("Gilt sofort, bis zum Trennen.", "Applies at once, until you disconnect.") : T("Gilt sofort und bleibt für diese Verbindung.", "Applies at once and stays with this connection."), "Mat.TextMuted", 11.5);
         keep.TextWrapping = TextWrapping.Wrap;
         return new StackPanel
         {
@@ -211,8 +221,7 @@ public sealed partial class SessionView
             Children =
             {
                 Ui.Text(T("Anzeige", "Display"), null, 15, FontWeight.SemiBold),
-                Section(T("Größe", "Size")),
-                new WrapPanel { ItemSpacing = 8, LineSpacing = 8, Children = { _sizeChoice, _fixedChoice } },
+                size,
                 Section(T("Bildqualität", "Picture quality")),
                 cards,
                 _qualityNote,
@@ -288,7 +297,7 @@ public sealed partial class SessionView
             }
 
             _soundSwitch.IsChecked = _soundOn;
-            _soundSwitch.IsEnabled = _connection.Protocol == ConnectionProtocol.Rdp;
+            _soundSwitch.IsEnabled = HasSound;
         }
         finally
         {
@@ -378,7 +387,7 @@ public sealed partial class SessionView
 
     private void SetSound(bool on)
     {
-        _soundOn = on && _connection.Protocol == ConnectionProtocol.Rdp;
+        _soundOn = on && HasSound;
         _choosing = true;
         _sound.IsChecked = _soundOn;
         _soundSwitch.IsChecked = _soundOn;
@@ -396,6 +405,12 @@ public sealed partial class SessionView
     /// <summary>A choice made in the session stays with the connection (when the configuration may be changed).</summary>
     private void Keep(Func<RemoteConnection, RemoteConnection> change)
     {
+        if (IsAgent)
+        {
+            _connection = change(_connection); // an agent is in its server's library only
+            return;
+        }
+
         try
         {
             var current = LibraryService.FindConnection(_connection.Id) ?? _connection;

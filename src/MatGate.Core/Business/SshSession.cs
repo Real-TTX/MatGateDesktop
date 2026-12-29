@@ -27,7 +27,7 @@ public interface ISshHost
 /// opens a shell as "xterm-256color" and passes bytes both ways. A connection "über Matgate" goes through its relay; the host key is kept
 /// under the host's own name. The password never leaves the vault except to the server.
 /// </summary>
-public sealed class SshSession : IAsyncDisposable
+public sealed class SshSession : ITerminalSession
 {
     private const int Attempts = 4;
 

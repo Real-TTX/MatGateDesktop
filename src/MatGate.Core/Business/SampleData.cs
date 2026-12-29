@@ -30,6 +30,7 @@ public static class SampleData
     public static readonly Guid MatgateSqlId = Guid.Parse("6f1c2a10-0000-4000-8000-000000000042");
     public static readonly Guid MatgateGitId = Guid.Parse("6f1c2a10-0000-4000-8000-000000000043");
     public static readonly Guid MatgateWatchId = Guid.Parse("6f1c2a10-0000-4000-8000-000000000044");
+    public static readonly Guid MatgateAgentId = Guid.Parse("6f1c2a10-0000-4000-8000-000000000045");
     public static readonly Guid DeskAccountId = Guid.Parse("6f1c2a10-0000-4000-8000-000000000051");
     public static readonly Guid DeskDeviceId = Guid.Parse("6f1c2a10-0000-4000-8000-000000000052");
     public static readonly Guid KasseHamburgId = Guid.Parse("6f1c2a10-0000-4000-8000-000000000053");
@@ -205,6 +206,21 @@ public static class SampleData
                 ? new HttpResponseMessage(System.Net.HttpStatusCode.NotFound)
                 : new HttpResponseMessage(System.Net.HttpStatusCode.OK) { Content = System.Net.Http.Json.JsonContent.Create(answer, answer.GetType(), options: Mat.Remote.Contracts.Desk.DeskApi.Json) });
         }
+    }
+
+    /// <summary>An agent on the MatGate server besides, which knows them from 0.107 on (the snapshots; the tests count the connections of <see cref="Create"/>).</summary>
+    public static void CreateAgent()
+    {
+        var library = MatgateService.Library(MatgateAccountId)!;
+        MatgateStore.Write(MatgateAccountId, library with
+        {
+            Connections =
+            [
+                .. library.Connections,
+                new() { Id = MatgateAgentId, Name = "Werkstatt-PC", Protocol = "agent", Folder = "Rechenzentrum", Level = "Manage", HasStoredLogin = true, HasPassword = true, IsPrivate = true, CanDelete = true },
+            ],
+        });
+        SettingsService.UpdateMatgateAccounts(list => [.. list.Select(account => account.Id == MatgateAccountId ? account with { LastVersion = "0.107.0", Features = ["agent"] } : account)]);
     }
 
     /// <summary>A file share, a website and a database besides (the snapshots; the tests count the connections of <see cref="Create"/>).</summary>

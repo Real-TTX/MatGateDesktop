@@ -440,7 +440,9 @@ public sealed partial class UiTests
         var kinds = Enum.GetValues<ConnectionProtocol>();
         foreach (var isDark in new[] { false, true })
         {
-            Assert.Equal(kinds.Length, kinds.Select(kind => KindSign.ColourOf(kind, isDark)).Distinct().Count());
+            // Desk and Agent, a computer with a program of MatGate's own, share its colour
+            Assert.Equal(KindSign.ColourOf(ConnectionProtocol.Desk, isDark), KindSign.ColourOf(ConnectionProtocol.Agent, isDark));
+            Assert.Equal(kinds.Length - 1, kinds.Select(kind => KindSign.ColourOf(kind, isDark)).Distinct().Count());
         }
 
         // the three databases share a symbol: letters tell them apart

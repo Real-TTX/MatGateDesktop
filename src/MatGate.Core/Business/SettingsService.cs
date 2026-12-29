@@ -27,7 +27,7 @@ public static class SettingsService
     {
         AccessPolicy.EnsureConfigurationEditable();
         var current = SettingsStore.Read();
-        var next = change(current) with { Cloud = current.Cloud, MatgateAccounts = current.MatgateAccounts, DeskAccounts = current.DeskAccounts };
+        var next = change(current) with { Cloud = current.Cloud, MatgateAccounts = current.MatgateAccounts, DeskAccounts = current.DeskAccounts, Agent = current.Agent };
         Validate(next);
         return Save(_ => next);
     }
@@ -66,6 +66,10 @@ public static class SettingsService
 
     internal static AppSettings UpdateDeskAccounts(Func<IReadOnlyList<DeskAccount>, IReadOnlyList<DeskAccount>> change) =>
         Save(settings => settings with { DeskAccounts = change(settings.DeskAccounts) });
+
+    /// <summary>The agent installed on this computer (only <see cref="AgentSetup"/>).</summary>
+    internal static AppSettings UpdateAgent(InstalledAgent? agent) =>
+        Save(settings => settings with { Agent = agent });
 
     private static AppSettings Save(Func<AppSettings, AppSettings> change)
     {

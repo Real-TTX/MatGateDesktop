@@ -241,6 +241,7 @@ public sealed class ServerForm : UserControl
     private readonly TextBlock _libraryState = new() { TextWrapping = TextWrapping.Wrap };
     private readonly Button _connect = Ui.Button("play", T("Verbinden", "Connect"), "MatButton.Primary");
     private readonly Button _takeOver = Ui.Button("download", T("Übernehmen", "Take over"));
+    private readonly AgentSetupButton _agent = new();
     private readonly Button _reload = Ui.Button("refresh", T("Aktualisieren", "Refresh"));
     private readonly Button _newInMatgate = Ui.Button("plus", T("Neu auf dem Server", "New on the server"));
     private readonly Button _editInMatgate = Ui.Button("edit", T("Bearbeiten", "Edit"));
@@ -278,7 +279,10 @@ public sealed class ServerForm : UserControl
         ActionBar.SetSeparated(_deleteInMatgate, true);
         libraryActions.ServeAsMenuOf(_connections.List);
         ToolTip.SetTip(_takeOver, T("In die eigene Bibliothek übernehmen", "Take over into your own library"));
-        EditLayout.ColumnOf(_connectionsTab).Children.AddRange([_libraryState, _connections, libraryActions]);
+        EditLayout.ColumnOf(_connectionsTab).Children.AddRange([new DockPanel { Children = { Ui.Docked(_agent, Dock.Right), _libraryState } }, _connections, libraryActions]);
+        _agent.Margin = new Avalonia.Thickness(12, 0, 0, 0);
+        _connections.Margin = new Avalonia.Thickness(0, 12);
+        _libraryState.VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center;
         _newInMatgate.Click += (_, _) =>
         {
             if (Account is { } account)
@@ -315,6 +319,7 @@ public sealed class ServerForm : UserControl
             }
         };
         _takeOver.Click += (_, _) => TakeOver();
+        _agent.Told = ShowLibraryMessage;
         _reload.Click += async (_, _) => await ReloadAsync();
 
         _layout.Extra.Children.AddRange([_signIn, _check, _browser]);
@@ -562,7 +567,7 @@ public sealed class ServerForm : UserControl
     {
         var library = _shownLibrary = _existing is { HasLibrary: true, Matgate: { } account } ? MatgateService.Library(account.Id) : null;
         _connections.SetItems(library?.Connections ?? [], item => item.Id);
-        _connections.EmptyText = library is null ? T("Noch nicht gelesen – „Aktualisieren“ holt die Verbindungen.", "Not read yet – “Refresh” fetches the connections.") : T("Der MatGate-Server gibt dir keine Remote-Desktops oder Terminals.", "The MatGate server gives you no remote desktops or terminals.");
+        _connections.EmptyText = library is null ? T("Noch nicht gelesen – „Aktualisieren“ holt die Verbindungen.", "Not read yet – “Refresh” fetches the connections.") : T("Der MatGate-Server gibt dir keine Verbindungen.", "The MatGate server gives you no connections.");
         _libraryState.Text = library is null
             ? ""
             : F("Was du auf dem MatGate-Server öffnen darfst. Zuletzt gelesen {0}.", "What you may open on the MatGate server. Last read {0}.", Formats.When(Account?.LibraryFetched));
@@ -574,11 +579,15 @@ public sealed class ServerForm : UserControl
         var item = _connections.SelectedItem;
         var library = _existing is { HasLibrary: true, Matgate: { } signedIn } ? MatgateService.Library(signedIn.Id) : null;
         _connect.IsEnabled = item?.ProtocolKind is not null && !(item.IsWatchOnly && item.ProtocolKind == ConnectionProtocol.Ssh);
+        var isAgent = item?.ProtocolKind?.IsAgent() == true;
+        _agent.Load(Account?.Id ?? Guid.Empty);
+        _takeOver.IsVisible = !isAgent;
         _takeOver.IsEnabled = item is not null && !AccessPolicy.IsConfigurationLocked
             && (Account is not { } account || MatgateService.TakenOver(account.Id, item.Id) is null);
         _reload.IsEnabled = _existing?.HasLibrary == true;
         // What Matgate allows this user: create (own or shared), change ("Bearbeiten"), delete ("Verwalten").
-        _newInMatgate.IsVisible = _duplicateInMatgate.IsVisible = Account is { } current && MatgateService.CanCreate(current.Id);
+        _newInMatgate.IsVisible = Account is { } current && MatgateService.CanCreate(current.Id);
+        _duplicateInMatgate.IsVisible = _newInMatgate.IsVisible && !isAgent;
         _duplicateInMatgate.IsEnabled = item is { IsWatchOnly: false, ProtocolKind: not null };
         _editInMatgate.IsEnabled = item is not null && MatgateService.CanEdit(item);
         _editInMatgate.IsVisible = library?.Connections.Any(MatgateService.CanEdit) == true;
