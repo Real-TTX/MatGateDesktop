@@ -4,6 +4,7 @@ using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Avalonia.Controls;
 using Avalonia.Platform;
+using Avalonia.Threading;
 
 namespace MatGate.Sessions;
 
@@ -44,12 +45,15 @@ internal sealed unsafe class LinuxWebView : NativeControlHost
 
     private static readonly ConcurrentQueue<Action> Work = new();
     private static readonly Lazy<string?> Problem = new(StartGtk);
+    private static readonly ConcurrentDictionary<nuint, bool> Pages = new();
 
     private readonly TaskCompletionSource _isMade = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private LinuxWebOptions _options = new("");
     private GCHandle _self;
     private IntPtr _window, _view, _context, _parent;
     private nuint _xid;
+
+    static LinuxWebView() => Window.WindowOpenedEvent.AddClassHandler<Window>((window, _) => GiveKeysTo(window));
 
     /// <summary>What is missing on this computer ("libwebkit2gtk-4.1.so.0"), or null when the browser can start.</summary>
     public static string? Missing => Problem.Value;
@@ -109,6 +113,7 @@ internal sealed unsafe class LinuxWebView : NativeControlHost
             gtk_window_set_default_size(_window, 800, 600);
             gtk_widget_realize(_window);
             _xid = gdk_x11_window_get_xid(gtk_widget_get_window(_window));
+            Pages[_xid] = true;
         }).GetAwaiter().GetResult();
         _isMade.TrySetResult();
         return new PlatformHandle((nint)_xid, "XID");
@@ -123,6 +128,7 @@ internal sealed unsafe class LinuxWebView : NativeControlHost
         }
 
         var (window, context, self) = (_window, _context, _self);
+        Pages.TryRemove(_xid, out _);
         _window = _view = _context = IntPtr.Zero;
         Enqueue(() =>
         {
@@ -193,6 +199,37 @@ internal sealed unsafe class LinuxWebView : NativeControlHost
     {
         SetInputFocus(_xid);
         gtk_widget_grab_focus(_view);
+    }
+
+    /// <summary>
+    /// A dialog opened while the page has the keys: the window manager only knows the window around the page, whose last key is long ago, and may
+    /// leave them where they are. So they are taken from the page as soon as the dialog is on the screen.
+    /// </summary>
+    private static void GiveKeysTo(Window window)
+    {
+        if (window is not { Owner: Window, ShowActivated: true })
+        {
+            return;
+        }
+
+        var left = 20;
+        DispatcherTimer.Run(() =>
+        {
+            if (left-- == 0 || window is not { IsVisible: true, IsActive: false } || window.TryGetPlatformHandle() is not { } handle)
+            {
+                return false;
+            }
+
+            Enqueue(() =>
+            {
+                XGetInputFocus(gdk_x11_display_get_xdisplay(gdk_display_get_default()), out var focused, out _);
+                if (Pages.ContainsKey(focused))
+                {
+                    SetInputFocus((nuint)(nint)handle.Handle);
+                }
+            });
+            return true;
+        }, TimeSpan.FromMilliseconds(50));
     }
 
     private static void SetInputFocus(nuint window)
@@ -389,6 +426,7 @@ internal sealed unsafe class LinuxWebView : NativeControlHost
     [DllImport(Gdk)] private static extern void gdk_x11_display_error_trap_pop_ignored(IntPtr display);
     [DllImport(Gdk)] private static extern int gdk_event_get_keyval(IntPtr pressed, out uint key);
     [DllImport(Gdk)] private static extern int gdk_event_get_state(IntPtr pressed, out uint state);
+    [DllImport(X11)] private static extern int XGetInputFocus(IntPtr display, out nuint window, out int revertTo);
     [DllImport(X11)] private static extern int XSetInputFocus(IntPtr display, nuint window, int revertTo, nuint time);
     [DllImport(Gtk)] private static extern void gtk_disable_setlocale();
     [DllImport(Gtk)] private static extern int gtk_init_check(IntPtr count, IntPtr arguments);
