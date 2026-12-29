@@ -246,8 +246,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq xvfb openbox dbus-x11 x11-utils imagemagick desktop-file-utils libsecret-1-0 libwebkit2gtk-4.1-0 libpulse0 > /dev/null
+          . scripts/ci-retry.sh   # install_packages
+          install_packages xvfb openbox dbus-x11 x11-utils imagemagick desktop-file-utils libsecret-1-0 libwebkit2gtk-4.1-0 libpulse0
           bash scripts/smoke-linux.sh "$(ls artifacts/*-linux-x64.tar.gz)" screenshots/start
 
       - uses: actions/upload-artifact@v4
@@ -274,7 +274,9 @@ jobs:
         with:
           persist-credentials: false
           path: source
-          sparse-checkout: src/MatGate.Core/installer.json
+          sparse-checkout: |
+            src/MatGate.Core/installer.json
+            scripts/ci-retry.sh
           sparse-checkout-cone-mode: false
 
       - uses: actions/download-artifact@v4
@@ -344,33 +346,35 @@ jobs:
       # so an installation never reads a manifest whose package is not there yet.
       - name: Publish to the update channel
         if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && needs.version.outputs.channel != 'local'
+        timeout-minutes: 30
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
+          . source/scripts/ci-retry.sh   # create_release, retry
           channel="${{ needs.version.outputs.channel }}"
           version="${{ needs.version.outputs.version }}"
           tag="${channel}-channel"
           if [ "$channel" = "release" ]; then prerelease=""; title="MatGate (Release-Kanal)"; else prerelease="--prerelease"; title="MatGate (Nightly-Kanal)"; fi
-          if ! gh release view "$tag" >/dev/null 2>&1; then
-            gh release create "$tag" --target "$GITHUB_SHA" --title "$title" $prerelease \
-              --notes "Neuester Build des Kanals ${channel}. Windows: MatGateSetup.exe installiert oder aktualisiert MatGate. macOS: MatGate-macOS-arm64.dmg (Apple Silicon) bzw. -x64.dmg (Intel) öffnen und MatGate in „Programme“ ziehen. Installierte Versionen aktualisieren sich von hier aus selbst."
-          fi
-          gh release upload "$tag" artifacts/MatGateSetup.exe artifacts/MatGate-macOS-*.zip artifacts/MatGate-macOS-*.dmg artifacts/*-linux-x64.tar.gz --clobber
-          gh release upload "$tag" artifacts/matgate-update.json artifacts/thixgate-update.json --clobber
-          gh release edit "$tag" --title "$title – $version"
+          create_release "$tag" --target "$GITHUB_SHA" --title "$title" $prerelease \
+            --notes "Neuester Build des Kanals ${channel}. Windows: MatGateSetup.exe installiert oder aktualisiert MatGate. macOS: MatGate-macOS-arm64.dmg (Apple Silicon) bzw. -x64.dmg (Intel) öffnen und MatGate in „Programme“ ziehen. Installierte Versionen aktualisieren sich von hier aus selbst."
+          retry 120 gh release upload "$tag" artifacts/MatGateSetup.exe artifacts/MatGate-macOS-*.zip artifacts/MatGate-macOS-*.dmg artifacts/*-linux-x64.tar.gz --clobber
+          retry 120 gh release upload "$tag" artifacts/matgate-update.json artifacts/thixgate-update.json --clobber
+          retry 60 gh release edit "$tag" --title "$title – $version"
           echo "Published $version to $tag"
 
       - name: Versioned release
         if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && needs.version.outputs.channel == 'release'
+        timeout-minutes: 30
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
+          . source/scripts/ci-retry.sh   # create_release, retry
           version="${{ needs.version.outputs.version }}"
           cd artifacts
           files=("MatGateSetup-${version}.exe")
@@ -379,5 +383,7 @@ jobs:
             cp "MatGate-macOS-${arch}.dmg" "MatGate-${version}-macOS-${arch}.dmg"
             files+=("MatGate-${version}-macOS-${arch}.dmg")
           done
-          gh release create "v${version}" --target "$GITHUB_SHA" --title "MatGate ${version}" --generate-notes "${files[@]}"
-          gh release upload "v${version}" *-linux-x64.tar.gz
+          # a draft until all files are there, so that nobody sees a release half done
+          create_release "v${version}" --draft --target "$GITHUB_SHA" --title "MatGate ${version}" --generate-notes
+          retry 120 gh release upload "v${version}" "${files[@]}" *-linux-x64.tar.gz --clobber
+          retry 60 gh release edit "v${version}" --draft=false
