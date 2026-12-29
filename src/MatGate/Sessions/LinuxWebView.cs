@@ -207,11 +207,12 @@ internal sealed unsafe class LinuxWebView : NativeControlHost
     /// </summary>
     private static void GiveKeysTo(Window window)
     {
-        if (window is not { Owner: Window, ShowActivated: true })
+        if (Pages.IsEmpty || window is not { Owner: Window owner, ShowActivated: true })
         {
             return;
         }
 
+        var around = (nuint)(nint)(owner.TryGetPlatformHandle()?.Handle ?? 0);
         var left = 20;
         DispatcherTimer.Run(() =>
         {
@@ -223,7 +224,7 @@ internal sealed unsafe class LinuxWebView : NativeControlHost
             Enqueue(() =>
             {
                 XGetInputFocus(gdk_x11_display_get_xdisplay(gdk_display_get_default()), out var focused, out _);
-                if (Pages.ContainsKey(focused))
+                if (focused == around || Pages.ContainsKey(focused))
                 {
                     SetInputFocus((nuint)(nint)handle.Handle);
                 }
