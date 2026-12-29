@@ -80,7 +80,7 @@ public static class SessionTargets
 
         if (connection.Via == ConnectVia.Matgate && connection.SessionOnMatgate)
         {
-            return MatgateScreen.For(connection, fitWidth, fitHeight, host);
+            return MatgateScreen.For(connection, fitWidth, fitHeight, host, await H264Codec.PrepareAsync(cancellationToken));
         }
 
         return ScreenBackends.Create(await ResolveAsync(connection, login, fitWidth, fitHeight, cancellationToken, monitors), host);

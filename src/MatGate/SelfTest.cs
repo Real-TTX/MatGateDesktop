@@ -103,6 +103,19 @@ internal static class SelfTest
             return Task.FromResult("");
         });
 
+        await Check("H.264 decoder (Cisco's OpenH264: fetch, unpack, decode)", async () =>
+        {
+            // The trimmed program must unpack Cisco's .bz2 and bind the library; without a network that is only said.
+            var library = await H264Codec.PrepareAsync(CancellationToken.None);
+            if (library is null)
+            {
+                return $"not checked: {H264Codec.Problem ?? "no binary for this system"}";
+            }
+
+            using var decoder = H264Codec.Open(library, out var problem) ?? throw new InvalidOperationException(problem);
+            return $"OpenH264 {decoder.Version}"; // Open decodes a picture and compares every sample
+        });
+
         await Check("SSH (SSH.NET) and terminal", async () =>
         {
             var buffer = new Core.Terminal.TerminalBuffer(40, 5);
