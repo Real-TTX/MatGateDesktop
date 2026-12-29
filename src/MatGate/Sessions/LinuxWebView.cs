@@ -203,7 +203,7 @@ internal sealed unsafe class LinuxWebView : NativeControlHost
 
     /// <summary>
     /// A dialog opened while the page has the keys: the window manager only knows the window around the page, whose last key is long ago, and may
-    /// leave them where they are. So they are taken from the page as soon as the dialog is on the screen.
+    /// leave them where they are. And the page or its window may take them once more while the dialog appears. So for its first second they are the dialog's.
     /// </summary>
     private static void GiveKeysTo(Window window)
     {
@@ -216,7 +216,7 @@ internal sealed unsafe class LinuxWebView : NativeControlHost
         var left = 20;
         DispatcherTimer.Run(() =>
         {
-            if (left-- == 0 || window is not { IsVisible: true, IsActive: false } || window.TryGetPlatformHandle() is not { } handle)
+            if (left-- == 0 || !window.IsVisible || window.TryGetPlatformHandle() is not { } handle)
             {
                 return false;
             }
