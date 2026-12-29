@@ -412,10 +412,12 @@ public sealed class AgentTests
         setup.Run = (program, arguments) =>
         {
             Assert.Equal((setup.Installed, "uninstall"), (program, Assert.Single(arguments)));
-            File.Delete(setup.Installed);
+            // as the real one: gone a moment after it ended
+            _ = Task.Delay(100).ContinueWith(_ => File.Delete(setup.Installed), TaskScheduler.Default);
             return 0;
         };
         await AgentSetup.RemoveAsync(account.Id);
+        Assert.False(File.Exists(setup.Installed));
         Assert.Equal((HttpMethod.Delete, $"/app/api/connections/{mine:D}"), (matgate.Writes[^1].Method, matgate.Writes[^1].Path));
         Assert.True(AgentSetup.IsOffered(account.Id));
         Assert.Null(SettingsService.Get().Agent);

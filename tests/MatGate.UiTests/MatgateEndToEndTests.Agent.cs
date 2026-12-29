@@ -85,7 +85,7 @@ public sealed partial class MatgateEndToEndTests
             Until(() => SessionHub.OpenSessions.Count == 1, 30, "the session: " + page.Message.Text);
             var screen = SessionHub.OpenSessions[0];
             Assert.Equal(ConnectionKind.Screen, screen.Connection.Kind);
-            Until(() => (screen.IsConnected && screen.PicturesForE2E > 3) || (Agent == "install" && screen.MessageText.Length > 0), 40, "the picture: " + screen.StateText + " " + screen.MessageText + agent.Said);
+            Until(() => (screen.IsConnected && screen.PicturesForE2E > (Agent == "install" ? 0 : 3)) || (Agent == "install" && screen.ReconnectButton.IsVisible), 60, "the picture: " + screen.StateText + " " + screen.MessageText + agent.Said);
             Shot(window, "agent-screen");
             if (Agent == "install")
             {

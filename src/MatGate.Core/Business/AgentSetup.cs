@@ -21,6 +21,9 @@ public static class AgentSetup
 
     internal static TimeSpan OnlinePoll { get; set; } = TimeSpan.FromSeconds(1);
 
+    /// <summary>How long a removed agent has to be gone from the disk: on Windows it deletes itself some seconds after it ended.</summary>
+    internal static TimeSpan GoneWait { get; set; } = TimeSpan.FromSeconds(15);
+
     /// <summary>The program for this system, null where there is none for an app to install (Linux: the agent's own setup).</summary>
     internal static Func<string?> PlatformOf { get; set; } = () => AgentPackage.Platform;
 
@@ -113,6 +116,12 @@ public static class AgentSetup
                 if (exitCode != 0)
                 {
                     throw new BusinessException(F("Der Agent wurde nicht entfernt (Fehler {0}).", "The agent was not removed (error {0}).", exitCode));
+                }
+
+                // Until then it would count as an agent that is there: nobody could install a new one.
+                for (var waiting = System.Diagnostics.Stopwatch.StartNew(); ElevatedAgent.IsInstalled && waiting.Elapsed < GoneWait;)
+                {
+                    await Task.Delay(OnlinePoll, cancellationToken);
                 }
             }
 
