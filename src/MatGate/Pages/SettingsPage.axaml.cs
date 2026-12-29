@@ -67,6 +67,8 @@ public partial class SettingsPage : UserControl
             VideoStateText.Text = H264Codec.StateText;
         });
         StatusSwitch.IsCheckedChanged += (_, _) => Apply(() => SettingsService.Update(settings => settings with { ShowSessionStatus = StatusSwitch.IsChecked == true }));
+        PyrowaveRow.IsVisible = MatgateScreen.HasPyrowave;
+        PyrowaveSwitch.IsCheckedChanged += (_, _) => Apply(() => SettingsService.Update(settings => settings with { SessionPyrowave = PyrowaveSwitch.IsChecked == true }));
         SyncLibrarySwitch.IsCheckedChanged += (_, _) => Apply(() => CloudSyncService.SetParts(SyncLibrarySwitch.IsChecked == true, SyncCredentialsSwitch.IsChecked == true));
         SyncCredentialsSwitch.IsCheckedChanged += (_, _) => Apply(() => CloudSyncService.SetParts(SyncLibrarySwitch.IsChecked == true, SyncCredentialsSwitch.IsChecked == true));
         SshSystemSwitch.IsCheckedChanged += (_, _) => Apply(() => SettingsService.Update(settings => settings with { SshInSystemTerminal = SshSystemSwitch.IsChecked == true }));
@@ -138,6 +140,7 @@ public partial class SettingsPage : UserControl
             ConfirmCloseSwitch.IsChecked = settings.ConfirmCloseSession;
             MonitorsChoice.SelectedIndex = settings.Monitors == "all" ? 1 : 0;
             StatusSwitch.IsChecked = settings.ShowSessionStatus;
+            PyrowaveSwitch.IsChecked = settings.SessionPyrowave;
             VideoSwitch.IsChecked = settings.SessionVideo;
             VideoRow.IsVisible = H264Codec.IsSupported; // Cisco has no decoder for Linux
             VideoStateText.Text = H264Codec.StateText;
@@ -151,7 +154,7 @@ public partial class SettingsPage : UserControl
             AutoInstallSwitch.IsChecked = settings.InstallUpdatesAutomatically;
             foreach (var control in new Control[]
                      {
-                         ThemeChoice, LanguageRow, OpenInChoice, ConfirmCloseSwitch, MonitorsChoice, StatusSwitch, FullBarChoice, SshSystemSwitch, SshTerminalBox, ResetButton,
+                         ThemeChoice, LanguageRow, OpenInChoice, ConfirmCloseSwitch, MonitorsChoice, StatusSwitch, PyrowaveSwitch, FullBarChoice, SshSystemSwitch, SshTerminalBox, ResetButton,
                          SyncLibrarySwitch, SyncCredentialsSwitch,
                      })
             {

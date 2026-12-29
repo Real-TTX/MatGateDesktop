@@ -143,7 +143,7 @@ public sealed partial class MatgateScreen
         var session = "d" + Guid.NewGuid().ToString("N");
         var wanted = connection.DeskViewOnly ? DeskModes.View : DeskModes.Control;
         var desk = new DeskMode(account, deskId, connection.Name.Length > 0 ? connection.Name : DeskApi.FormatId(deskId), session, callbacks, wanted);
-        return new MatgateScreen(DeskUri(account.ServerUrl, deskId, session, fitWidth, fitHeight), token, desk, host) { _mode = wanted };
+        return new MatgateScreen(DeskUri(account.ServerUrl, deskId, session, fitWidth, fitHeight), token, desk, host) { _mode = wanted, _wantsLan = SettingsService.Get().SessionPyrowave };
     }
 
     internal static Uri DeskUri(string serverUrl, string deskId, string session, int fitWidth, int fitHeight)

@@ -103,6 +103,19 @@ internal static class SelfTest
             return Task.FromResult("");
         });
 
+        await Check("PyroWave (native library)", () =>
+        {
+            if (!MatgateScreen.HasPyrowave)
+            {
+                return Task.FromResult("not for this system");
+            }
+
+            // No graphics card (CI) is fine; a library that is missing from the package or does not load is not.
+            var problem = Matgate.Display.Video.Pyrowave.UnavailableReason;
+            Ensure(problem is null || !(problem.Contains("library is not there", StringComparison.Ordinal) || problem.StartsWith("PyroWave did not start", StringComparison.Ordinal)), problem ?? "");
+            return Task.FromResult(problem ?? "runs here");
+        });
+
         await Check("H.264 decoder (Cisco's OpenH264: fetch, unpack, decode)", async () =>
         {
             // The trimmed program must unpack Cisco's .bz2 and bind the library; without a network that is only said.

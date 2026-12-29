@@ -12,6 +12,9 @@
     <Authors>Matthias Schmoldt</Authors>
     <Copyright>© Matthias Schmoldt</Copyright>
     <SatelliteResourceLanguages>de;en</SatelliteResourceLanguages>
+    <!-- "-r" reaches every project, also Matgate's (external/Matgate has no props of its own): Mat.Remote.Screen picks PyroWave's native library by it. Without this
+         an osx-x64 package built on an Apple-silicon Mac would carry the arm64 library. -->
+    <IsRidAgnostic>false</IsRidAgnostic>
   </PropertyGroup>
 
   <!--
