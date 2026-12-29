@@ -281,6 +281,7 @@ public sealed class ServerForm : UserControl
         ToolTip.SetTip(_takeOver, T("In die eigene Bibliothek übernehmen", "Take over into your own library"));
         EditLayout.ColumnOf(_connectionsTab).Children.AddRange([new DockPanel { Children = { Ui.Docked(_agent, Dock.Right), _libraryState } }, _connections, libraryActions]);
         _agent.Margin = new Avalonia.Thickness(12, 0, 0, 0);
+        _connections.Margin = new Avalonia.Thickness(0, 12);
         _libraryState.VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center;
         _newInMatgate.Click += (_, _) =>
         {
