@@ -68,7 +68,7 @@ public sealed partial class UiTests
         var form = window.ConnectionForm;
         T Named<T>(string name) where T : Control => form.GetLogicalDescendants().OfType<T>().First(control => Avalonia.Automation.AutomationProperties.GetName(control) == name);
 
-        foreach (var protocol in Enum.GetValues<ConnectionProtocol>())
+        foreach (var protocol in Enum.GetValues<ConnectionProtocol>().Where(protocol => !protocol.IsAgent())) // an agent is only on its server
         {
             form.ProtocolChoice.SelectedIndex = (int)protocol;
             form.Layout.Tabs.SelectedIndex = 0;

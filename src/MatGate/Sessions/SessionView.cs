@@ -53,7 +53,7 @@ public sealed partial class SessionView : UserControl, IScreenHost, ISshHost
     private IScreenBackend? _backend;
     private readonly TerminalView? _terminal;
     private readonly ISessionPanel? _panel;
-    private SshSession? _ssh;
+    private ITerminalSession? _shell;
     private CancellationTokenSource? _run;
     private volatile bool _dirty;
     private int _drawPosted;
@@ -78,6 +78,7 @@ public sealed partial class SessionView : UserControl, IScreenHost, ISshHost
         this.Use(BackgroundProperty, "Mat.Surface");
         BuildDisplay();
         BuildMonitors();
+        BuildAgent();
 
         _state.Text = Protocols.Address(connection);
         _state.Themed("MatText.Muted");
@@ -93,7 +94,7 @@ public sealed partial class SessionView : UserControl, IScreenHost, ISshHost
             _backend?.SecureAttention();
             _surface.Focus();
         };
-        _secureAttention.IsVisible = connection.Protocol is ConnectionProtocol.Rdp or ConnectionProtocol.Desk;
+        _secureAttention.IsVisible = TakesSecureAttention;
         _fullScreen.Click += (_, _) => ToggleFullScreen();
         _dock.Click += (_, _) => DockRequested?.Invoke(this, EventArgs.Empty);
         _disconnect.Click += (_, _) => Stop(T("Getrennt.", "Disconnected."));
@@ -107,7 +108,7 @@ public sealed partial class SessionView : UserControl, IScreenHost, ISshHost
         {
             Margin = new Thickness(12, 0, 0, 0),
             VerticalAlignment = VerticalAlignment.Center,
-            Child = new ActionBar { Children = { _requestControl, _modePill, _switchBox, _monitors, _display, _sound, _secureAttention, _fullScreen, _dock, _disconnect } },
+            Child = new ActionBar { Children = { _requestControl, _modePill, _switchBox, _monitors, _agentMonitors, _display, _sound, _agentScreen, _agentFiles, _agentTerminal, _secureAttention, _fullScreen, _dock, _disconnect } },
         };
         var pill = new Border { Margin = new Thickness(0, 0, 12, 0), Child = _pill, VerticalAlignment = VerticalAlignment.Center };
         bar.Children.Add(Ui.Docked(buttons, Dock.Right));
@@ -117,23 +118,23 @@ public sealed partial class SessionView : UserControl, IScreenHost, ISshHost
         bar.SizeChanged += (_, _) => buttons.MaxWidth = Math.Max(0, bar.Bounds.Width - pill.Bounds.Width - pill.Margin.Left - pill.Margin.Right - TitleRoom() - buttons.Margin.Left);
 
         _surface.Background = Brushes.Black;
-        if (connection.Protocol == ConnectionProtocol.Ssh)
+        if (connection.Kind == ConnectionKind.Terminal)
         {
-            // SSH: MatGate's own terminal instead of a picture; it handles its keys, mouse and clipboard itself.
+            // SSH, a program of an agent: MatGate's own terminal instead of a picture; it handles its keys, mouse and clipboard itself.
             _terminal = new TerminalView();
-            _terminal.Input += bytes => _ssh?.Send(bytes);
-            _terminal.GridChanged += (columns, rows) => _ssh?.Resize(columns, rows);
+            _terminal.Input += bytes => _shell?.Send(bytes);
+            _terminal.GridChanged += (columns, rows) => _shell?.Resize(columns, rows);
             _terminal.Buffer.TitleChanged += title => Ui.Post(() => _state.Text = title.Length > 0 ? title : Protocols.Address(connection));
             _surface.Child = new Panel { Children = { _terminal, _overlayCard, BuildFullBar() } };
         }
-        else if (connection.Protocol.IsScreen())
+        else if (connection.Kind == ConnectionKind.Screen)
         {
             _surface.Child = new Panel { Children = { _image, _perf, _overlayCard, _notice, BuildFullBar() } };
         }
         else
         {
             // Files, databases, websites: a panel of their own (it handles its keys and mouse itself).
-            _panel = connection.Protocol.KindOf() switch
+            _panel = connection.Kind switch
             {
                 ConnectionKind.Files => new FilesView(connection),
                 ConnectionKind.Database => new DatabaseView(connection),
@@ -288,7 +289,7 @@ public sealed partial class SessionView : UserControl, IScreenHost, ISshHost
     /// <summary>The file manager, database browser or browser of a session that is none of picture or terminal (tests).</summary>
     internal ISessionPanel? Panel => _panel;
 
-    /// <summary>A remote desktop (RDP, VNC): the picture takes the mouse and every key.</summary>
+    /// <summary>A remote desktop (RDP, VNC, the screen of an agent): the picture takes the mouse and every key.</summary>
     private bool IsScreen => _terminal is null && _panel is null;
 
     /// <summary>The button "Abdocken" / "Andocken" (tests).</summary>
@@ -345,7 +346,8 @@ public sealed partial class SessionView : UserControl, IScreenHost, ISshHost
         {
             ConnectionProtocol.Rdp or ConnectionProtocol.Vnc => T("Die Programme dort laufen weiter.", "The programs there keep running."),
             ConnectionProtocol.Ssh => T("Laufende Befehle werden beendet.", "Running commands are ended."),
-            _ when connection.Protocol.KindOf() == ConnectionKind.Files => T("Laufende Übertragungen brechen ab.", "Running transfers are cancelled."),
+            _ when connection.Kind == ConnectionKind.Terminal => T("Die Programme dort laufen weiter.", "The programs there keep running."),
+            _ when connection.Kind == ConnectionKind.Files => T("Laufende Übertragungen brechen ab.", "Running transfers are cancelled."),
             _ => "",
         }).Distinct().ToList();
         return effects is [{ Length: > 0 } effect] ? text + " " + effect : text;
@@ -400,7 +402,7 @@ public sealed partial class SessionView : UserControl, IScreenHost, ISshHost
             // "Stattdessen steuern": the one try after "Nur ansehen" was not possible controls (the connection stays as it is).
             var target = IsDesk && _deskForceControl ? _connection with { DeskViewOnly = false } : _connection;
             _deskForceControl = false;
-            if (BackendForTests is null && UltraLow.IsOffered(target) && H264Codec.NeedsFetch)
+            if (BackendForTests is null && (UltraLow.IsOffered(target) || IsAgent) && H264Codec.NeedsFetch)
             {
                 Ui.Post(() => ShowState(T("Verbinde …", "Connecting…"), "refresh", Tone.Accent, T("Lade den Video-Decoder von Cisco …", "Loading the video decoder from Cisco…")));
             }
@@ -470,17 +472,17 @@ public sealed partial class SessionView : UserControl, IScreenHost, ISshHost
         }
     }
 
-    /// <summary>SSH: connect and sign in (<see cref="SshSession"/>), then the shell runs in the terminal until it ends.</summary>
+    /// <summary>SSH: connect and sign in (<see cref="SshSession"/>), then the shell runs in the terminal until it ends; the same for a program of an agent (<see cref="AgentTerminal"/>).</summary>
     private async Task RunSshAsync(CancellationToken token)
     {
         var terminal = _terminal!;
         var (columns, rows) = await Dispatcher.UIThread.InvokeAsync(() => (terminal.Columns, terminal.Rows));
-        var session = new SshSession(_connection, this);
+        ITerminalSession session = IsAgent ? new AgentTerminal(_connection) : new SshSession(_connection, this);
         session.Received += terminal.Receive;
         try
         {
             await session.ConnectAsync(columns, rows, token);
-            _ssh = session;
+            _shell = session;
             _isConnected = true;
             Ui.Post(() =>
             {
@@ -501,15 +503,15 @@ public sealed partial class SessionView : UserControl, IScreenHost, ISshHost
         catch (Exception exception) when (exception is BusinessException or IOException or System.Net.Sockets.SocketException
                                               or Renci.SshNet.Common.SshException or InvalidOperationException)
         {
-            Log.Warning($"SSH {_connection.Id}: {exception.GetType().Name}: {exception.Message}");
-            Ui.Post(() => Ended(exception.Message));
+            Log.Warning($"{(IsAgent ? "Agent" : "SSH")} {_connection.Id}: {exception.GetType().Name}: {exception.Message}");
+            Ui.Post(() => Ended(SessionMessages.German(exception.Message)));
         }
         finally
         {
             _isConnected = false;
-            if (ReferenceEquals(_ssh, session))
+            if (ReferenceEquals(_shell, session))
             {
-                _ssh = null;
+                _shell = null;
             }
 
             session.Received -= terminal.Receive;
@@ -618,7 +620,7 @@ public sealed partial class SessionView : UserControl, IScreenHost, ISshHost
         _image.Opacity = overlay is null ? 1 : 0.35;
         if (_terminal is not null)
         {
-            _terminal.Opacity = overlay is null || _ssh is not null ? 1 : 0.35;
+            _terminal.Opacity = overlay is null || _shell is not null ? 1 : 0.35;
         }
 
         if (_panel is not null)
@@ -775,10 +777,18 @@ public sealed partial class SessionView : UserControl, IScreenHost, ISshHost
 
     void IScreenHost.Event(string op, JsonObject data, ReadOnlyMemory<byte> payload)
     {
-        // The clipboard of the session (SessionView.Clipboard); nothing else needs an answer here.
+        // The clipboard of the session (SessionView.Clipboard), the pointer and the monitors of an agent (SessionView.Agent); nothing else needs an answer here.
         if (op == "screen.clip")
         {
             RemoteClipboard(data, payload);
+        }
+        else if (op == "screen.cursor")
+        {
+            AgentCursor(data, payload);
+        }
+        else if (op == "screen.monitors")
+        {
+            Ui.Post(ShowAgentMonitors);
         }
         else if (op == "screen.clip.done")
         {

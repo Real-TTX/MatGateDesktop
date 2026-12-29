@@ -160,6 +160,7 @@ public static class MatgateRelay
             throw new BusinessException(status switch
             {
                 HttpStatusCode.Unauthorized => F("Dieser Computer ist bei „{0}“ nicht mehr angemeldet – bitte neu anmelden (MatGate-Server › Anmelden).", "This computer is no longer signed in at “{0}” – please sign in again (MatGate servers › Sign in).", account.Name),
+                HttpStatusCode.Forbidden => F("Das darfst du in „{0}“ nicht (dafür braucht es dort die passenden Rechte).", "You may not do that in “{0}” (it needs the right permissions there).", account.Name),
                 HttpStatusCode.NotFound => F("Diese Verbindung gibt es in „{0}“ nicht (mehr), oder du darfst dich nicht mit ihr verbinden.", "This connection does not exist in “{0}” (any more), or you may not connect to it.", account.Name),
                 HttpStatusCode.BadGateway => F("„{0}“ erreicht den Host dieser Verbindung nicht.", "“{0}” cannot reach the host of this connection.", account.Name),
                 HttpStatusCode.TooManyRequests => F("„{0}“ nimmt gerade keine weitere Verbindung an – bitte gleich noch einmal.", "“{0}” is not taking another connection right now – please try again in a moment.", account.Name),

@@ -14,7 +14,7 @@ namespace MatGate.Pages;
 /// Create / update a connection IN a Matgate (Matgate's app API writes it back; Matgate decides who may). Tabs: Allgemein (a new one: where it is
 /// kept; name, protocol, address, port, folder, own or shared) | Anmeldung (user, domain for RDP, password and - SSH, SFTP - private key: from Matgate 0.103
 /// on, only sent, never kept or shown here; with credentials of the server only their name) | Anzeige (RDP: keyboard, certificate) | Notizen. A form of an
-/// existing one opens at once with the library copy and reads the library again behind it. A save belongs to the connection it was started for: the form may
+/// existing one opens at once with the library copy (an agent: name, folder, notes - its address only when the server calls it) and reads the library again behind it. A save belongs to the connection it was started for: the form may
 /// show another one, or none, when Matgate answers - then the main window tells how it went (<see cref="Reported"/>). Buttons: Speichern, Verbinden, Zurück … Löschen (with
 /// "Verwalten" in Matgate).
 /// </summary>
@@ -64,6 +64,8 @@ public sealed class MatgateConnectionForm : UserControl
     private readonly MatDesktop.MatFormField _urlField;
     private readonly MatDesktop.MatFormField _rootField;
     private readonly MatDesktop.MatFormField _databaseField;
+    private readonly MatDesktop.MatFormField _protocolField;
+    private readonly TabItem _signInTab;
     private readonly Control _addressRow;
     private readonly Control _sharedRow;
     private bool _wantsShared;
@@ -101,7 +103,7 @@ public sealed class MatgateConnectionForm : UserControl
         };
 
         var general = _layout.AddTab(T("Allgemein", "General"));
-        var signIn = _layout.AddTab(T("Anmeldung", "Sign-in"));
+        var signIn = _signInTab = _layout.AddTab(T("Anmeldung", "Sign-in"));
         _displayTab = _layout.AddTab(T("Anzeige", "Display"));
         var notes = _layout.AddTab(T("Notizen", "Notes"));
 
@@ -114,7 +116,7 @@ public sealed class MatgateConnectionForm : UserControl
         [
             _storage.Field,
             fields.Add(nameof(MatgateConnectionDraft.Name), "Name", _name, T("So erscheint die Verbindung auf dem MatGate-Server und hier.", "This is how the connection appears on the MatGate server and here."), general),
-            fields.Add(nameof(MatgateConnectionDraft.Protocol), T("Protokoll", "Protocol"), _protocol, tab: general),
+            _protocolField = fields.Add(nameof(MatgateConnectionDraft.Protocol), T("Protokoll", "Protocol"), _protocol, tab: general),
             _addressRow = FormFields.AddressAndPort(
                 fields.Add(nameof(MatgateConnectionDraft.Host), T("Adresse", "Address"), _host, T("Wie der MatGate-Server das Ziel erreicht", "How the MatGate server reaches the target"), general),
                 fields.Add(nameof(MatgateConnectionDraft.Port), "Port", _port, T("Leer: Standard", "Empty: default"), general)),
@@ -211,6 +213,14 @@ public sealed class MatgateConnectionForm : UserControl
 
     public Control SharedRow => _sharedRow;
 
+    public MatDesktop.MatFormField ProtocolField => _protocolField;
+
+    /// <summary>Address and port (not of an agent that connects to the server itself).</summary>
+    public Control AddressRow => _addressRow;
+
+    /// <summary>The tab with user and password (an agent has none: its setup made its password).</summary>
+    public TabItem SignInTab => _signInTab;
+
     public StorageChoice Storage => _storage;
 
     /// <summary>Shows a connection of the account's Matgate (null: a new one, in <paramref name="folder"/>). An existing one is read again meanwhile.</summary>
@@ -242,7 +252,7 @@ public sealed class MatgateConnectionForm : UserControl
     public ConnectionEntry Typed() => new()
     {
         Name = _name.Text ?? "",
-        Protocol = (ConnectionProtocol)Math.Max(0, _protocol.SelectedIndex),
+        Protocol = Protocol,
         Host = _host.Text ?? "",
         Port = _port.Text ?? "",
         Folder = _folder.Text ?? "",
@@ -396,8 +406,9 @@ public sealed class MatgateConnectionForm : UserControl
 
         var locked = AccessPolicy.IsConfigurationLocked;
         var canEdit = _existing is { } item ? MatgateService.CanEdit(item) : MatgateService.CanCreate(_accountId);
-        _layout.SetHead(new KindSign((ConnectionProtocol)Math.Max(0, _protocol.SelectedIndex), 52), _existing?.Name ?? T("Neue Verbindung auf dem MatGate-Server", "New connection on the MatGate server"),
-            _existing is { } shown && shown.ProtocolKind is { } kind ? F("{0} · {1} · in „{2}“", "{0} · {1} · in “{2}”", Protocols.NameOf(kind), shown.Host, account?.Name) : F("In „{0}“", "In “{0}”", account?.Name));
+        _layout.SetHead(new KindSign(Protocol, 52), _existing?.Name ?? T("Neue Verbindung auf dem MatGate-Server", "New connection on the MatGate server"),
+            Protocol.IsAgent() ? F("MatGate Agent · in „{0}“", "MatGate Agent · in “{0}”", account?.Name)
+                : _existing is { } shown && shown.ProtocolKind is { } kind ? F("{0} · {1} · in „{2}“", "{0} · {1} · in “{2}”", Protocols.NameOf(kind), shown.Host, account?.Name) : F("In „{0}“", "In “{0}”", account?.Name));
         _layout.Delete.IsVisible = _existing?.CanDelete == true;
         _layout.Save.IsEnabled = canEdit;
         _connect.IsEnabled = canEdit;
@@ -409,7 +420,7 @@ public sealed class MatgateConnectionForm : UserControl
         _credentialRow.IsVisible = usesCredential;
         _user.IsEnabled = _domain.IsEnabled = !usesCredential;
         var takesLogin = MatgateService.TakesLogin(_accountId);
-        _passwordField.IsVisible = takesLogin && !usesCredential;
+        _passwordField.IsVisible = takesLogin && !usesCredential && !Protocol.IsAgent();
         _passwordNoteRow.IsVisible = !takesLogin && !usesCredential;
         if (locked)
         {
@@ -563,9 +574,13 @@ public sealed class MatgateConnectionForm : UserControl
         Closed?.Invoke(message);
     }
 
+    // An agent is no choice here: its connection is made by "Agent installieren" or on the server, and stays one.
+    private ConnectionProtocol Protocol => _existing?.ProtocolKind?.IsAgent() == true ? ConnectionProtocol.Agent : (ConnectionProtocol)Math.Max(0, _protocol.SelectedIndex);
+
     private void ApplyProtocol()
     {
-        var protocol = (ConnectionProtocol)Math.Max(0, _protocol.SelectedIndex);
+        var protocol = Protocol;
+        _protocolField.IsVisible = _signInTab.IsVisible = !protocol.IsAgent();
         _layout.Sign = new KindSign(protocol, 52);
         // A new connection: a remote desktop answers with a certificate of its own, everything else is checked - until the person sets the switch.
         if (_existing is null && !_certificateChosen)
@@ -579,7 +594,7 @@ public sealed class MatgateConnectionForm : UserControl
         var kind = protocol.KindOf();
         _domainField.IsVisible = protocol.HasDomain();
         _displayTab.IsVisible = protocol.HasCertificate();
-        _addressRow.IsVisible = kind != ConnectionKind.Web;
+        _addressRow.IsVisible = kind != ConnectionKind.Web && (!protocol.IsAgent() || _existing?.Host.Length > 0); // most agents connect to the server themselves
         _urlField.IsVisible = kind == ConnectionKind.Web;
         _rootField.IsVisible = kind == ConnectionKind.Files;
         _databaseField.IsVisible = kind == ConnectionKind.Database;
@@ -606,7 +621,7 @@ public sealed class MatgateConnectionForm : UserControl
         return new MatgateConnectionDraft
         {
             Name = _name.Text ?? "",
-            Protocol = (ConnectionProtocol)Math.Max(0, _protocol.SelectedIndex),
+            Protocol = Protocol,
             Host = _host.Text ?? "",
             Port = port,
             UserName = _user.Text ?? "",

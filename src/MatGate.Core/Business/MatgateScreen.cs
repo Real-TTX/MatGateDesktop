@@ -20,6 +20,8 @@ namespace MatGate.Core.Business;
 /// connection the user may only watch, Matgate passes nothing on. Sound as PCM on request (screen.audio), the picture quality can change while it runs (screen.config); the clipboard
 /// both ways with text and - where Matgate's engine takes them (screen.ready clipImage "dib", RDP) - pictures: every screen.clip.* goes to Matgate as the engine's own client
 /// gets it, screen.clip and screen.clip.done come back (not while watching; files would need Matgate's download).
+/// Its agent mode (<c>/app/api/agent/&lt;connection&gt;/screen</c>): the screen of a computer with a MatGate agent, the same wire. That computer keeps its own
+/// size, its video is BT.709, its pointer comes as a PNG, and one of its monitors is shown at a time or all of them.
 /// </summary>
 public sealed partial class MatgateScreen : IScreenBackend, IScreenMeter
 {
@@ -35,6 +37,7 @@ public sealed partial class MatgateScreen : IScreenBackend, IScreenMeter
     private readonly string _token;
     private readonly MatgateAccount? _account;
     private readonly IScreenHost _host;
+    private bool _agent;
     private readonly SemaphoreSlim _sending = new(1, 1);
     private readonly TaskCompletionSource _ready = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly TaskCompletionSource<string?> _ended = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -79,16 +82,7 @@ public sealed partial class MatgateScreen : IScreenBackend, IScreenMeter
     /// <summary>The session of a connection "über Matgate" with <see cref="RemoteConnection.SessionOnMatgate"/>, sized for the window.</summary>
     public static MatgateScreen For(RemoteConnection connection, int fitWidth, int fitHeight, IScreenHost host, string? videoLibrary = null)
     {
-        AccessPolicy.EnsureMatgateAllowed();
-        var account = (connection.MatgateAccountId is { } accountId ? MatgateService.Find(accountId) : null)
-            ?? throw new BusinessException(T("Der MatGate-Server dieser Verbindung ist auf diesem Computer nicht eingerichtet (Gateway › Verbinden über).", "The MatGate server of this connection is not set up on this computer (Gateway › Connect via)."));
-        var token = MatgateService.ReadToken(account)
-            ?? throw new BusinessException(F("Dieser Computer ist bei „{0}“ nicht angemeldet (MatGate-Server › Anmelden).", "This computer is not signed in at “{0}” (MatGate servers › Sign in).", account.Name));
-        if (connection.MatgateConnectionId is not { } matgateConnection)
-        {
-            throw new BusinessException(T("Bitte unter „Gateway“ die Verbindung auf dem MatGate-Server wählen.", "Please choose the connection on the MatGate server under “Gateway”."));
-        }
-
+        var (account, token, matgateConnection) = MatgateService.SignedInFor(connection);
         if (!connection.Protocol.IsScreen())
         {
             throw new BusinessException(T("Eine Sitzung auf dem MatGate-Server gibt es für Remote Desktop und VNC.", "A session on the MatGate server is available for Remote Desktop and VNC."));
@@ -98,6 +92,19 @@ public sealed partial class MatgateScreen : IScreenBackend, IScreenMeter
         var quality = UltraLow.IsChosen(connection) ? UltraLow.Name : SessionTargets.QualityName(connection.Quality);
         return new MatgateScreen(ScreenUri(account.ServerUrl, matgateConnection, quality, connection.Resolution, fitWidth, fitHeight, video: decoder is not null), token, account, host)
         {
+            _decoder = decoder,
+        };
+    }
+
+    /// <summary>The screen of an agent (<see cref="RemoteConnection.Agent"/>): the computer as it is, in the size it has.</summary>
+    public static MatgateScreen ForAgent(RemoteConnection connection, IScreenHost host, string? videoLibrary = null)
+    {
+        var (account, token, agent) = MatgateService.SignedInFor(connection);
+        var decoder = videoLibrary is null ? null : H264Codec.Open(videoLibrary, out _);
+        var query = $"quality={SessionTargets.QualityName(connection.Quality)}&resolution=native&picture={(decoder is null ? DeskApi.PictureTiles : DeskApi.PictureH264)}";
+        return new MatgateScreen(MatgateAgents.Address(account.ServerUrl, agent, "screen", query, webSocket: true), token, account, host)
+        {
+            _agent = true,
             _decoder = decoder,
         };
     }
@@ -114,6 +121,21 @@ public sealed partial class MatgateScreen : IScreenBackend, IScreenMeter
 
     /// <summary>Only to watch: Matgate passes no key and no pointer on.</summary>
     public bool WatchOnly { get; private set; }
+
+    /// <summary>The monitors of an agent's computer, as it told last (any other session: none).</summary>
+    public AgentMonitors Monitors { get; private set; } = AgentMonitors.None;
+
+    /// <summary>What an agent in its test mode would have done with an input (MatgateEndToEndTests).</summary>
+    internal event Action<string>? AgentSaid;
+
+    /// <summary>An agent shows this one of its monitors from now on (<see cref="AgentMonitors.All"/>: all in one picture).</summary>
+    public void ShowMonitor(int index)
+    {
+        if (_agent)
+        {
+            Post("screen.config", new JsonObject { ["monitor"] = index });
+        }
+    }
 
     public string Name => _desk?.Account.Name ?? _account!.Name;
 
@@ -176,14 +198,28 @@ public sealed partial class MatgateScreen : IScreenBackend, IScreenMeter
     {
         if (!Watching)
         {
-            Post("screen.input", data);
+            Post("screen.input", _agent || _desk is not null ? HostInput(data) : data);
         }
+    }
+
+    // The engine takes "down" and "extended" as 1 and 0, the host on the other computer (an agent, also of a desk session) as true and false: it drops anything else.
+    internal static JsonObject HostInput(JsonObject data)
+    {
+        foreach (var flag in new[] { "d", "e" })
+        {
+            if (data[flag] is JsonValue value && value.TryGetValue<double>(out var number))
+            {
+                data[flag] = number != 0;
+            }
+        }
+
+        return data;
     }
 
     public void Resize(int width, int height)
     {
-        // A desk session shows the other computer's screen as it is.
-        if (_desk is null)
+        // A desk session and an agent show the other computer's screen as it is.
+        if (_desk is null && !_agent)
         {
             Post("screen.config", new JsonObject { ["fitWidth"] = width, ["fitHeight"] = height });
         }
@@ -349,7 +385,11 @@ public sealed partial class MatgateScreen : IScreenBackend, IScreenMeter
             case DeskLanOps.Offer or DeskLanOps.State when _desk is not null:
                 HandleLan(op, data);
                 break;
+            case "screen.monitors" when _agent:
+                TellMonitors(data);
+                break;
             case "screen.ready":
+                TellMonitors(data);
                 WatchOnly = data["watchOnly"]?.GetValue<bool>() == true;
                 _colours = Number(data, "colours");
                 _clipImages = ScreenText(data, "clipImage") == "dib";
@@ -372,6 +412,7 @@ public sealed partial class MatgateScreen : IScreenBackend, IScreenMeter
                 StartLan();
                 break;
             case "screen.monitor":
+                TellMonitors(data);
                 bool waveEnds;
                 lock (_frameGate)
                 {
@@ -396,6 +437,10 @@ public sealed partial class MatgateScreen : IScreenBackend, IScreenMeter
             case "screen.video":
                 Video(payload);
                 Post("screen.ack", new JsonObject { ["seq"] = data["seq"]?.GetValue<long>() ?? 0 });
+                break;
+            case "screen.cursor" when _agent:
+                // The shape as a PNG: the view reads it.
+                _host.Event(op, data, payload);
                 break;
             case "screen.cursor":
                 if (ScreenText(data, "format") == "rgba")
@@ -438,10 +483,15 @@ public sealed partial class MatgateScreen : IScreenBackend, IScreenMeter
                 _host.Event(op, data, payload);
                 break;
             case "screen.status":
-                _host.Status(ScreenText(data, "state") ?? "", ScreenText(data, "message"));
+                var state = ScreenText(data, "state") ?? "";
+                _host.Status(state, ScreenText(data, "message") ?? (_agent ? MatgateAgents.StateText(state) : null));
                 break;
             case "screen.auth":
                 _ = AnswerAsync(data);
+                break;
+            case "screen.debug":
+                // An agent in its test mode says what it would have done with an input.
+                AgentSaid?.Invoke(ScreenText(data, "text") ?? "");
                 break;
         }
     }
@@ -471,8 +521,8 @@ public sealed partial class MatgateScreen : IScreenBackend, IScreenMeter
             return;
         }
 
-        // Matgate's own engine encodes with BT.601.
-        var result = decoder.Decode(payload.Span, _decoded, YuvMatrix.Bt601);
+        // Matgate's own engine encodes with BT.601, an agent (as the desk hosts) with BT.709.
+        var result = decoder.Decode(payload.Span, _decoded, _agent ? YuvMatrix.Bt709 : YuvMatrix.Bt601);
         if (result == H264Result.Failed && Environment.TickCount64 - _askedForKey >= 500)
         {
             _askedForKey = Environment.TickCount64;
@@ -559,6 +609,21 @@ public sealed partial class MatgateScreen : IScreenBackend, IScreenMeter
         }
 
         return (x, y, width, height);
+    }
+
+    // The monitors come with screen.ready, with every change of the picture (screen.monitor) and on their own when one came or went (screen.monitors).
+    private void TellMonitors(JsonObject data)
+    {
+        if (!_agent || data["monitors"] is not JsonArray list)
+        {
+            return;
+        }
+
+        Monitors = new AgentMonitors(
+            [.. list.OfType<JsonObject>().Select(monitor => new AgentMonitor(Number(monitor, "index"), Number(monitor, "width"), Number(monitor, "height"), monitor["primary"] is JsonValue primary && primary.TryGetValue<bool>(out var first) && first))],
+            Number(data, "monitor"),
+            data[ScreenFrames.AllMonitorsOffered] is JsonValue all && all.TryGetValue<bool>(out var offered) && offered);
+        _host.Event("screen.monitors", data, default);
     }
 
     private void Allocate(int width, int height)

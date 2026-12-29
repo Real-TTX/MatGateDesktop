@@ -120,7 +120,7 @@ public sealed record MatgateConnectionItem
 
     public string Name { get; init; } = "";
 
-    /// <summary>"rdp", "vnc", "ssh", "sftp", "ftp", "smb", "webdav", "website", "mssql", "mysql", "postgres".</summary>
+    /// <summary>"rdp", "vnc", "ssh", "sftp", "ftp", "smb", "webdav", "website", "mssql", "mysql", "postgres", "agent".</summary>
     public string Protocol { get; init; } = "";
 
     public string Host { get; init; } = "";

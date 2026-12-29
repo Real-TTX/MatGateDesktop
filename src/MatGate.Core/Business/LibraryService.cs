@@ -13,6 +13,9 @@ public static partial class LibraryService
 {
     public const int MaxNameLength = 120;
 
+    internal static string AgentRefusal =>
+        T("Ein Agent gehört zu seinem MatGate-Server und lässt sich nicht in die eigene Bibliothek übernehmen.", "An agent belongs to its MatGate server and cannot be taken over into your own library.");
+
     /// <summary>Raised after every saved change of folders, connections or credentials (any thread; also for changes from the cloud).</summary>
     public static event EventHandler? Changed;
 
@@ -446,6 +449,11 @@ public static partial class LibraryService
         if (!Enum.IsDefined(connection.Protocol))
         {
             throw new BusinessException(T("Dieses Protokoll gibt es nicht.", "This protocol does not exist."), nameof(RemoteConnection.Protocol));
+        }
+
+        if (connection.Protocol.IsAgent())
+        {
+            throw new BusinessException(AgentRefusal, nameof(RemoteConnection.Protocol));
         }
 
         if (connection.Name.Length == 0)

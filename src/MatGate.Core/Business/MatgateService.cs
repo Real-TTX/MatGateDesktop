@@ -181,10 +181,11 @@ public static class MatgateService
         await CheckAsync(account.ServerUrl, id, cancellationToken);
         var cached = MatgateStore.Read(id);
         MatgateLibrary library;
+        IReadOnlyList<string> features;
         try
         {
             using var http = CreateHttp(token);
-            using var request = new HttpRequestMessage(HttpMethod.Get, account.ServerUrl + "/app/api/library");
+            using var request = new HttpRequestMessage(HttpMethod.Get, account.ServerUrl + "/app/api/library?agents=1"); // an older Matgate does not know the question and lists none
             if (cached is { Revision.Length: > 0 })
             {
                 request.Headers.IfNoneMatch.Add(new EntityTagHeaderValue("\"" + cached.Revision + "\""));
@@ -215,6 +216,8 @@ public static class MatgateService
             {
                 throw new BusinessException(F("Der MatGate-Server hat die Bibliothek nicht geliefert ({0}).", "The MatGate server did not deliver the library ({0}).", (int)response.StatusCode));
             }
+
+            features = await FeaturesAsync(http, account, timeout.Token);
         }
         catch (Exception exception) when (exception is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException)
         {
@@ -222,9 +225,23 @@ public static class MatgateService
         }
 
         SettingsService.UpdateMatgateAccounts(list => [.. list.Select(item => item.Id == id
-            ? item with { LibraryFetched = AppClock.UtcNow, DisplayName = library.User.DisplayName, UserName = library.User.UserName }
+            ? item with { LibraryFetched = AppClock.UtcNow, DisplayName = library.User.DisplayName, UserName = library.User.UserName, Features = features }
             : item)]);
         return library;
+    }
+
+    // What the server can do for apps; one that does not say it (or not now) keeps what it said last.
+    private static async Task<IReadOnlyList<string>> FeaturesAsync(HttpClient http, MatgateAccount account, CancellationToken cancellationToken)
+    {
+        try
+        {
+            using var response = await http.GetAsync(account.ServerUrl + "/app/api/me", cancellationToken);
+            return response.IsSuccessStatusCode && await response.Content.ReadFromJsonAsync<MeAnswer>(cancellationToken) is { Features: { } features } ? features : account.Features;
+        }
+        catch (Exception exception) when (exception is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException or NotSupportedException)
+        {
+            return account.Features;
+        }
     }
 
     /// <summary>Reads the libraries of all signed-in accounts (start-up, every few minutes). Problems go to the log only.</summary>
@@ -279,7 +296,7 @@ public static class MatgateService
             Via = ConnectVia.Matgate,
             MatgateAccountId = accountId,
             MatgateConnectionId = item.Id,
-            SessionOnMatgate = protocol.IsScreen() && (item.HasStoredLogin || item.IsWatchOnly),
+            SessionOnMatgate = protocol.IsAgent() || (protocol.IsScreen() && (item.HasStoredLogin || item.IsWatchOnly)),
         };
     }
 
@@ -303,6 +320,11 @@ public static class MatgateService
 
         var item = Library(accountId)?.Connections.FirstOrDefault(connection => connection.Id == matgateConnectionId)
             ?? throw new BusinessException(T("Diese Verbindung gibt es auf dem MatGate-Server nicht (mehr).", "This connection does not exist on the MatGate server (any more)."));
+        if (item.ProtocolKind?.IsAgent() == true)
+        {
+            throw new BusinessException(LibraryService.AgentRefusal);
+        }
+
         var connection = AsConnection(accountId, item) with { Id = Guid.NewGuid(), FolderId = EnsureFolder(item.Folder) };
         return LibraryService.SaveConnection(connection);
     }
@@ -314,9 +336,9 @@ public static class MatgateService
 
     private static readonly Version LoginVersion = new(0, 103);
 
-    /// <summary>The account's Matgate takes a password and a private key for a connection from here (0.103 on, by the version of its last check).</summary>
+    /// <summary>The account's Matgate takes a password and a private key for a connection from here (0.103 on, by the version of its last check; one that knows agents is newer, whatever it calls its version).</summary>
     public static bool TakesLogin(Guid accountId) =>
-        Find(accountId) is { } account && Version.TryParse(account.LastVersion.Split('-')[0], out var version) && version >= LoginVersion;
+        Find(accountId) is { } account && (account.HasAgents || (Version.TryParse(account.LastVersion.Split('-')[0], out var version) && version >= LoginVersion));
 
     /// <summary>The user may create connections in the account's Matgate, and no policy keeps this computer from it.</summary>
     public static bool CanCreate(Guid accountId) =>
@@ -667,7 +689,7 @@ public static class MatgateService
             cleaned = cleaned with { Host = url.Host, Port = 0 };
         }
 
-        if (cleaned.Host.Length == 0)
+        if (cleaned.Host.Length == 0 && !cleaned.Protocol.IsAgent()) // an agent connects to Matgate itself
         {
             throw new BusinessException(T("Bitte geben Sie die Adresse an.", "Please enter the address."), nameof(MatgateConnectionDraft.Host));
         }
@@ -752,6 +774,18 @@ public static class MatgateService
         }
     }
 
+    /// <summary>The account, its device token and the connection there of a connection that runs on Matgate; a message when this computer has them not.</summary>
+    internal static (MatgateAccount Account, string Token, Guid ConnectionId) SignedInFor(RemoteConnection connection)
+    {
+        AccessPolicy.EnsureMatgateAllowed();
+        var account = (connection.MatgateAccountId is { } accountId ? Find(accountId) : null)
+            ?? throw new BusinessException(T("Der MatGate-Server dieser Verbindung ist auf diesem Computer nicht eingerichtet (Gateway › Verbinden über).", "The MatGate server of this connection is not set up on this computer (Gateway › Connect via)."));
+        var token = ReadToken(account)
+            ?? throw new BusinessException(F("Dieser Computer ist bei „{0}“ nicht angemeldet (MatGate-Server › Anmelden).", "This computer is not signed in at “{0}” (MatGate servers › Sign in).", account.Name));
+        return (account, token, connection.MatgateConnectionId
+            ?? throw new BusinessException(T("Bitte unter „Gateway“ die Verbindung auf dem MatGate-Server wählen.", "Please choose the connection on the MatGate server under “Gateway”.")));
+    }
+
     /// <summary>The device token of a signed-in account (for the relay).</summary>
     internal static string? ReadToken(MatgateAccount account) =>
         account.IsSignedIn ? TokenStore.Read(account.Id.ToString("D"), account.ProtectedToken, SecretKind.Matgate) : null;
@@ -817,6 +851,8 @@ public static class MatgateService
         [property: JsonPropertyName("status")] string? Status,
         [property: JsonPropertyName("app")] string? App,
         [property: JsonPropertyName("version")] string? Version);
+
+    private sealed record MeAnswer([property: JsonPropertyName("features")] IReadOnlyList<string>? Features);
 
     private sealed record ProblemAnswer(
         [property: JsonPropertyName("error")] string? Error,

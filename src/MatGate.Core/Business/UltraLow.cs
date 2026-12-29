@@ -12,7 +12,7 @@ public static class UltraLow
 
     /// <summary>Only the video is made smaller, so not where there is no decoder (Linux).</summary>
     public static bool IsOffered(RemoteConnection connection) =>
-        H264Codec.IsSupported && connection.Via == ConnectVia.Matgate && connection.SessionOnMatgate && !connection.Protocol.IsDesk();
+        H264Codec.IsSupported && connection.Via == ConnectVia.Matgate && connection.SessionOnMatgate && !connection.Protocol.IsDesk() && !connection.Protocol.IsAgent();
 
     public static bool IsChosen(RemoteConnection connection) => IsOffered(connection) && SettingsService.Get().UltraLowConnections.Contains(connection.Id);
 
