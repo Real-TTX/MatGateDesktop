@@ -66,6 +66,12 @@ public sealed record AppSettings
     /// <summary>The bar of a session in full screen: "edge" comes down at the top edge of the screen, "always" stays.</summary>
     public string FullScreenBar { get; init; } = "edge";
 
+    /// <summary>
+    /// Desk sessions: PyroWave (Valve's low-latency codec) over a direct connection when both computers are in the same local network. Off by default: it takes
+    /// 100 to 400 Mbit/s, a graphics card on both sides, and the firewall may ask once.
+    /// </summary>
+    public bool SessionPyrowave { get; init; }
+
     /// <summary>SSH opens in the terminal of the system (<see cref="SshTerminal"/>) instead of MatGate's own terminal (a tab or window like RDP/VNC).</summary>
     public bool SshInSystemTerminal { get; init; }
 

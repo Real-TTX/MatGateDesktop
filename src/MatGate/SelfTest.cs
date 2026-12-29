@@ -103,6 +103,19 @@ internal static class SelfTest
             return Task.FromResult("");
         });
 
+        await Check("PyroWave (native library)", () =>
+        {
+            if (!MatgateScreen.HasPyrowave)
+            {
+                return Task.FromResult("not for this system");
+            }
+
+            // No graphics card (CI) is fine; a library that is missing from the package or does not load is not.
+            var problem = Matgate.Display.Video.Pyrowave.UnavailableReason;
+            Ensure(problem is null || !(problem.Contains("library is not there", StringComparison.Ordinal) || problem.StartsWith("PyroWave did not start", StringComparison.Ordinal)), problem ?? "");
+            return Task.FromResult(problem ?? "runs here");
+        });
+
         await Check("SSH (SSH.NET) and terminal", async () =>
         {
             var buffer = new Core.Terminal.TerminalBuffer(40, 5);

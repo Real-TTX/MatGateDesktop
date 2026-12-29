@@ -63,6 +63,9 @@
               <mat:MatSettingRow Title="{mat:T 'Statusleiste zeigen', 'Show status bar'}" Description="{mat:T 'Bilder pro Sekunde, Latenz und Datenrate unter dem Bild.', 'Frames per second, latency and data rate below the picture.'}">
                 <ToggleSwitch x:Name="StatusSwitch" OnContent="" OffContent="" AutomationProperties.Name="{mat:T 'Status der Verbindung zeigen', 'Show connection status'}" />
               </mat:MatSettingRow>
+              <mat:MatSettingRow x:Name="PyrowaveRow" Title="{mat:T 'PyroWave im lokalen Netz', 'PyroWave in the local network'}" Description="{mat:T 'Desk-Sitzungen im selben Netz direkt und fast ohne Verzögerung. Am besten per Netzwerkkabel.', 'Desk sessions in the same network directly and with hardly any delay. Best with a network cable.'}">
+                <ToggleSwitch x:Name="PyrowaveSwitch" OnContent="" OffContent="" AutomationProperties.Name="{mat:T 'PyroWave im lokalen Netz', 'PyroWave in the local network'}" />
+              </mat:MatSettingRow>
               <mat:MatSettingRow Title="{mat:T 'SSH im Terminal des Systems', 'SSH in the system’s terminal'}" Description="{mat:T 'SSH öffnet dann nicht mehr in MatGate.', 'SSH then no longer opens in MatGate.'}">
                 <ToggleSwitch x:Name="SshSystemSwitch" OnContent="" OffContent="" AutomationProperties.Name="{mat:T 'SSH im Terminal des Systems', 'SSH in the system’s terminal'}" />
               </mat:MatSettingRow>
