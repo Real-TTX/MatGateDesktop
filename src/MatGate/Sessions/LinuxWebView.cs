@@ -2,7 +2,10 @@
 using System.Collections.Concurrent;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
+using Avalonia.LogicalTree;
 using Avalonia.Platform;
 using Avalonia.Threading;
 
@@ -53,17 +56,54 @@ internal sealed unsafe class LinuxWebView : NativeControlHost
     private IntPtr _window, _view, _context, _parent;
     private nuint _xid;
 
-    static LinuxWebView() => Window.WindowOpenedEvent.AddClassHandler<Window>((window, _) =>
+    static LinuxWebView()
     {
-        if (Pages.IsEmpty)
+        Window.WindowOpenedEvent.AddClassHandler<Window>((window, _) =>
+        {
+            if (Pages.IsEmpty)
+            {
+                return;
+            }
+
+            var page = new nuint[1];
+            OnGtkAsync(() => page[0] = FocusedPage()).Wait(TimeSpan.FromMilliseconds(300)); // now: once the window is there it has the keys itself
+            Dispatcher.UIThread.Post(() => GiveKeysTo(window, page)); // the event comes before the window has its owner
+        });
+        Popup.IsOpenProperty.Changed.AddClassHandler<Popup>((popup, change) =>
+        {
+            OpenPopups.Remove(popup);
+            if (change.NewValue is true)
+            {
+                OpenPopups.Add(popup);
+            }
+        });
+    }
+
+    // Menus, lists and flyouts that are open. Only on the thread of the window.
+    private static readonly List<Popup> OpenPopups = [];
+
+    /// <summary>A press in the page is one beside every menu that is open, but the window does not hear of it. Nor that its page has the keys now: a field somebody writes in would go on as if it had them.</summary>
+    private void OnPressed()
+    {
+        if (TopLevel.GetTopLevel(this) is not { } window)
         {
             return;
         }
 
-        var page = new nuint[1]; // read before the window is there
-        Enqueue(() => page[0] = FocusedPage());
-        Dispatcher.UIThread.Post(() => GiveKeysTo(window, page)); // the event comes before the window has its owner
-    });
+        foreach (var popup in OpenPopups.ToArray())
+        {
+            if (popup.FindLogicalAncestorOfType<Menu>() is { } menu)
+            {
+                menu.Close();
+            }
+            else if (popup.IsLightDismissEnabled)
+            {
+                popup.IsOpen = false;
+            }
+        }
+
+        window.FocusManager?.ClearFocus();
+    }
 
     /// <summary>What is missing on this computer ("libwebkit2gtk-4.1.so.0"), or null when the browser can start.</summary>
     public static string? Missing => Problem.Value;
@@ -73,7 +113,7 @@ internal sealed unsafe class LinuxWebView : NativeControlHost
     public event Action<string>? TitleChanged;
     public event Action? Crashed;
 
-    /// <summary>Alt with a letter, or F10 (null), pressed in the page: true when the window has taken it.</summary>
+    /// <summary>Alt with a letter, or F10 (null), pressed in the page: true when the window has taken it. Asked on the thread of the window.</summary>
     public Func<char?, bool>? KeyPressed { get; set; }
 
     /// <summary>Makes the browser in the control, which has to be in a window by now.</summary>
@@ -205,12 +245,36 @@ internal sealed unsafe class LinuxWebView : NativeControlHost
         g_signal_connect_data(_view, "button-press-event", (IntPtr)(delegate* unmanaged[Cdecl]<IntPtr, IntPtr, IntPtr, int>)&OnButton, self, IntPtr.Zero, 0);
         g_signal_connect_data(_view, "key-press-event", (IntPtr)(delegate* unmanaged[Cdecl]<IntPtr, IntPtr, IntPtr, int>)&OnKey, self, IntPtr.Zero, 0);
         gtk_container_add(_window, _view);
+
+        // Shown before Avalonia has taken it, it would be a window of its own for the window manager, which hides it when it goes: the page stays black.
+        for (var left = 300; left > 0 && !IsTaken(); left--)
+        {
+            Thread.Sleep(10);
+        }
+
         gtk_widget_show_all(_window);
+    }
+
+    private bool IsTaken()
+    {
+        var display = gdk_x11_display_get_xdisplay(gdk_display_get_default());
+        if (XQueryTree(display, _xid, out var root, out var parent, out var children, out _) == 0)
+        {
+            return true;
+        }
+
+        if (children != IntPtr.Zero)
+        {
+            XFree(children);
+        }
+
+        return parent != root;
     }
 
     /// <summary>The window of GTK is a child of Avalonia's: no window manager gives it the keys, a press in it does.</summary>
     private void FocusView()
     {
+        _wants = _xid;
         SetInputFocus(_xid);
         gtk_widget_grab_focus(_view);
     }
@@ -250,13 +314,24 @@ internal sealed unsafe class LinuxWebView : NativeControlHost
         // And back: the manager gives them to the window around the page, some time after the dialog has gone.
         window.Closed += (_, _) =>
         {
-            Enqueue(() => _wants = page[0]);
-            var again = 20;
+            Enqueue(() =>
+            {
+                if (page[0] != 0)
+                {
+                    _wants = page[0];
+                }
+            });
+            var again = 40;
             DispatcherTimer.Run(() =>
             {
+                if (owner.FocusManager?.GetFocusedElement() is TextBox)
+                {
+                    return false; // somebody writes in the window by now
+                }
+
                 Enqueue(() =>
                 {
-                    if (_wants != 0 && _wants == page[0] && Pages.ContainsKey(_wants) && Focused() == around)
+                    if (_wants != 0 && Pages.ContainsKey(_wants) && Focused() == around)
                     {
                         SetInputFocus(_wants);
                     }
@@ -469,7 +544,12 @@ internal sealed unsafe class LinuxWebView : NativeControlHost
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
     private static int OnButton(IntPtr view, IntPtr button, IntPtr data)
     {
-        Of(data)?.FocusView();
+        if (Of(data) is { } self)
+        {
+            self.FocusView();
+            Dispatcher.UIThread.Post(self.OnPressed);
+        }
+
         return 0;
     }
 
@@ -482,7 +562,19 @@ internal sealed unsafe class LinuxWebView : NativeControlHost
             return 0;
         }
 
-        return (key == F10 && (state & (Alt | Control)) == 0 && handler(null)) || (key is > 32 and < 127 && (state & (Alt | Control)) == Alt && handler(char.ToUpperInvariant((char)key))) ? 1 : 0;
+        if (key == F10 && (state & (Alt | Control)) == 0)
+        {
+            return Ask(handler, null) ? 1 : 0;
+        }
+
+        return key is > 32 and < 127 && (state & (Alt | Control)) == Alt && Ask(handler, char.ToUpperInvariant((char)key)) ? 1 : 0;
+    }
+
+    // Not for longer than a moment: the window may be waiting for this thread itself.
+    private static bool Ask(Func<char?, bool> handler, char? letter)
+    {
+        var asked = Dispatcher.UIThread.InvokeAsync(() => handler(letter), DispatcherPriority.Send).GetTask();
+        return asked.Wait(TimeSpan.FromMilliseconds(300)) && asked.Result;
     }
 
     // ---------------------------------------------------------------- the libraries
@@ -501,6 +593,8 @@ internal sealed unsafe class LinuxWebView : NativeControlHost
     [DllImport(X11)] private static extern nuint XDefaultRootWindow(IntPtr display);
     [DllImport(X11)] private static extern int XSendEvent(IntPtr display, nuint window, int propagate, nint mask, ref ActivateMessage message);
     [DllImport(X11)] private static extern int XFlush(IntPtr display);
+    [DllImport(X11)] private static extern int XFree(IntPtr data);
+    [DllImport(X11)] private static extern int XQueryTree(IntPtr display, nuint window, out nuint root, out nuint parent, out IntPtr children, out uint count);
     [DllImport(X11)] private static extern int XSetInputFocus(IntPtr display, nuint window, int revertTo, nuint time);
     [DllImport(Gtk)] private static extern void gtk_disable_setlocale();
     [DllImport(Gtk)] private static extern int gtk_init_check(IntPtr count, IntPtr arguments);
