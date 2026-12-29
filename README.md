@@ -2,7 +2,7 @@
 
 # MatGate
 
-**Remote-Verbindungen an einem Ort – für Windows und macOS.** Ordner, Verbindungen (Remote Desktop, VNC, SSH, Dateien über SFTP, FTP,
+**Remote-Verbindungen an einem Ort – für Windows, macOS und Linux.** Ordner, Verbindungen (Remote Desktop, VNC, SSH, Dateien über SFTP, FTP,
 SMB und WebDAV, Websites, Datenbanken) und gespeicherte Zugangsdaten in einer Bibliothek. Alles öffnet als Tab im Hauptfenster: Remote
 Desktop und VNC mit der Engine von [MatGate](https://github.com/Real-TTX/Matgate) (das Bild wird ohne Umweg gezeichnet), SSH im eigenen
 Terminal, Dateien und Datenbanken mit MatGates Code, Websites im Browser des Systems.
@@ -51,6 +51,7 @@ verbunden wird über den MatGate-Server.
 
 - **Windows:** `MatGateSetup.exe` aus den [Releases](https://github.com/Real-TTX/MatGateDesktop/releases) – installiert für dein Konto, ohne Administratorrechte.
 - **macOS:** `MatGate-macOS-arm64.dmg` (Apple Silicon) bzw. `-x64.dmg` (Intel) öffnen und MatGate in „Programme“ ziehen.
+- **Linux** (x64): `MatGate-linux-x64.tar.gz` entpacken und `./install.sh` starten – ohne Root-Rechte; `./install.sh --remove` entfernt es wieder.
 
 Das Setup fragt nach dem Autostart bei der Anmeldung und nach „Anwendung ins Tray minimieren“, beides ist zunächst aus (Einstellungen › Allgemein ändert beides):
 
