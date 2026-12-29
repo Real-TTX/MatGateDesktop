@@ -63,6 +63,12 @@
               <mat:MatSettingRow Title="{mat:T 'Statusleiste zeigen', 'Show status bar'}" Description="{mat:T 'Bilder pro Sekunde, Latenz und Datenrate unter dem Bild.', 'Frames per second, latency and data rate below the picture.'}">
                 <ToggleSwitch x:Name="StatusSwitch" OnContent="" OffContent="" AutomationProperties.Name="{mat:T 'Status der Verbindung zeigen', 'Show connection status'}" />
               </mat:MatSettingRow>
+              <mat:MatSettingRow x:Name="VideoRow" Title="{mat:T 'Bild als Video', 'Picture as video'}" Description="{mat:T 'Für Sitzungen auf einem MatGate-Server: braucht viel weniger Daten. OpenH264 Video Codec provided by Cisco Systems, Inc.', 'For sessions on a MatGate server: needs far less data. OpenH264 Video Codec provided by Cisco Systems, Inc.'}">
+                <StackPanel Spacing="4">
+                  <ToggleSwitch x:Name="VideoSwitch" OnContent="" OffContent="" HorizontalAlignment="Right" AutomationProperties.Name="{mat:T 'Bild als Video', 'Picture as video'}" />
+                  <TextBlock x:Name="VideoStateText" Theme="{StaticResource MatText.Muted}" TextWrapping="Wrap" MaxWidth="260" TextAlignment="Right" />
+                </StackPanel>
+              </mat:MatSettingRow>
               <mat:MatSettingRow Title="{mat:T 'SSH im Terminal des Systems', 'SSH in the system’s terminal'}" Description="{mat:T 'SSH öffnet dann nicht mehr in MatGate.', 'SSH then no longer opens in MatGate.'}">
                 <ToggleSwitch x:Name="SshSystemSwitch" OnContent="" OffContent="" AutomationProperties.Name="{mat:T 'SSH im Terminal des Systems', 'SSH in the system’s terminal'}" />
               </mat:MatSettingRow>

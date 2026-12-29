@@ -171,6 +171,7 @@ public sealed record RemoteConnection
 
     // ---- RDP / VNC ----
 
+    [System.Text.Json.Serialization.JsonConverter(typeof(LooseQualityConverter))]
     public SessionQuality Quality { get; init; } = SessionQuality.Auto;
 
     /// <summary>"auto" (follow the window), "native" or "WxH".</summary>

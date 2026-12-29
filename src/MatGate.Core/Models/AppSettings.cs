@@ -51,6 +51,15 @@ public sealed record AppSettings
     /// <summary>Remote Desktop over "one" monitor (the window) or "all" monitors of the computer, unless a connection says otherwise.</summary>
     public string Monitors { get; init; } = "one";
 
+    /// <summary>
+    /// A session on a Matgate asks for its picture as H.264 when the decoder is there (Cisco's OpenH264, fetched from Cisco's server when it is first needed);
+    /// else, and when this is off, as lossless tiles. Cisco's licence asks that the user can switch its binary off.
+    /// </summary>
+    public bool SessionVideo { get; init; } = true;
+
+    /// <summary>The connections shown in "Ultra sparsam" on this computer (<see cref="Business.UltraLow"/>).</summary>
+    public IReadOnlyList<Guid> UltraLowConnections { get; init; } = [];
+
     /// <summary>The status bar of a remote desktop (latency, frames, data rate) shows.</summary>
     public bool ShowSessionStatus { get; init; } = true;
 

@@ -29,6 +29,7 @@ public sealed partial class SessionView
         ("medium", T("Mittel", "Medium"), T("30 Bilder/s", "30 fps")),
         ("low", T("Wenig Daten", "Low data"), T("20 Bilder/s", "20 fps")),
         ("fast", T("Schnellste Reaktion", "Fastest response"), T("weniger Farben", "fewer colors")),
+        (UltraLow.Name, T("Ultra sparsam", "Ultra low"), T("halbe Auflösung", "half the resolution")),
     ];
 
     private static readonly string[] FixedSizes = ["1280x720", "1366x768", "1600x900", "1920x1080", "2560x1440"];
@@ -66,13 +67,18 @@ public sealed partial class SessionView
         return _connection.SessionOnMatgate ? F("Auf MatGate-Server · {0}", "On MatGate server · {0}", name) : F("Über MatGate-Server · {0}", "Via MatGate server · {0}", name);
     }
 
-    /// <summary>The quality the session runs with ("auto", "medium", "low", "fast"; tests).</summary>
+    /// <summary>The quality the session runs with ("auto", "medium", "low", "fast", "ultra"; tests).</summary>
     internal string QualityName => _quality;
 
     /// <summary>The sound plays (tests).</summary>
     internal bool IsSoundOn => _soundOn;
 
     /// <summary>The name, the way it goes and "Anzeige" in the bar above the session (tests: nothing overlaps).</summary>
+    /// <summary>The backend and the pictures so far (tests against a real server).</summary>
+    internal IScreenBackend? BackendForE2E => _backend;
+
+    internal long PicturesForE2E => Volatile.Read(ref _frames);
+
     internal (Control Title, Control Route, Control Display) BarParts => (_title, _route, _display);
 
     private static string QualityTitle(string name) => Qualities.FirstOrDefault(quality => quality.Name == name).Title ?? T("Flüssig", "Smooth");
@@ -135,7 +141,7 @@ public sealed partial class SessionView
     /// <summary>"Anzeige" and "Ton" in the bar (remote desktops only).</summary>
     private void BuildDisplay()
     {
-        _quality = QualityOf(_connection.Quality);
+        _quality = UltraLow.IsChosen(_connection) ? UltraLow.Name : QualityOf(_connection.Quality);
         _resolution = _connection.Resolution;
         _soundOn = _connection.PlaySound && _connection.Protocol == ConnectionProtocol.Rdp;
 
@@ -179,7 +185,7 @@ public sealed partial class SessionView
         var cards = new UniformGrid { Columns = 2, ColumnSpacing = 8, RowSpacing = 8 };
         foreach (var (name, title, hint) in Qualities)
         {
-            var card = new QualityCard(name switch { "fast" => "rocket", "low" => "download", "medium" => "progress-play", _ => "play" }, title, hint);
+            var card = new QualityCard(name switch { "fast" => "rocket", UltraLow.Name => "zoom-out", "low" => "download", "medium" => "progress-play", _ => "play" }, title, hint);
             card.Click += (_, _) => ChooseQuality(name);
             _qualityCards.Add(card);
             cards.Children.Add(card);
@@ -277,6 +283,8 @@ public sealed partial class SessionView
             for (var index = 0; index < Qualities.Length; index++)
             {
                 _qualityCards[index].IsSelected = Qualities[index].Name == _quality;
+                // Only Matgate makes the picture smaller before it is sent.
+                _qualityCards[index].IsVisible = Qualities[index].Name != UltraLow.Name || UltraLow.IsOffered(_connection);
             }
 
             _soundSwitch.IsChecked = _soundOn;
@@ -339,7 +347,12 @@ public sealed partial class SessionView
 
         var colours = (quality == "fast") != (_quality == "fast");
         _quality = quality;
-        Keep(connection => connection with { Quality = QualityOf(quality) });
+        UltraLow.Choose(_connection.Id, quality == UltraLow.Name);
+        if (quality != UltraLow.Name)
+        {
+            Keep(connection => connection with { Quality = QualityOf(quality) });
+        }
+
         ShowDisplayLabel();
         _qualityNote.Hide();
         _reconnectNow.IsVisible = false;

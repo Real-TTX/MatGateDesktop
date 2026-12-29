@@ -27,6 +27,9 @@ public static class AppPaths
 
     public static string LogDirectory => Path.Combine(DataDirectory, "logs");
 
+    /// <summary>Cisco's OpenH264 decoder, fetched on first use (H264Codec): a library of Cisco's, never part of MatGate's own files.</summary>
+    public static string CodecDirectory => Path.Combine(DataDirectory, "codecs");
+
     /// <summary>The libraries of the Matgate accounts, one file each (read-only copies, per computer).</summary>
     public static string MatgateDirectory => Path.Combine(DataDirectory, "matgate");
 

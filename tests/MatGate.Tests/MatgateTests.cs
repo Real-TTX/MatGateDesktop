@@ -8,6 +8,7 @@ using System.Text.Json;
 using MatGate.Core.Business;
 using MatGate.Core.Infrastructure;
 using MatGate.Core.Models;
+using Matgate.Display.Video;
 
 namespace MatGate.Tests;
 
@@ -710,6 +711,145 @@ public sealed class MatgateTests
         await Send(far, "screen.ended", new() { ["message"] = "Abgemeldet." });
         Assert.Equal("Abgemeldet.", await running.WaitAsync(TimeSpan.FromSeconds(5)));
         listener.Stop();
+    }
+
+    private static readonly SemaphoreSlim DecoderGate = new(1, 1);
+
+    /// <summary>Cisco's library, fetched once for every run on this computer.</summary>
+    private static async Task<string> DecoderAsync()
+    {
+        await DecoderGate.WaitAsync();
+        try
+        {
+            return await OpenH264Binary.EnsureAsync(Path.Combine(Path.GetTempPath(), "matgate-tests-openh264"));
+        }
+        finally
+        {
+            DecoderGate.Release();
+        }
+    }
+
+    [Fact]
+    public async Task ASessionOnMatgateComesAsVideoAndAPictureMadeSmallerCoversTheWholeDesktop()
+    {
+        if (!H264Codec.IsSupported)
+        {
+            return; // Linux: Cisco has no decoder, the tiles stay
+        }
+
+        using var data = new TestData();
+        H264Codec.LibraryForTests = await DecoderAsync();
+        var matgate = new FakeMatgate();
+        MatgateService.HandlerForTests = () => matgate;
+        var account = AddAccount();
+        await MatgateService.SignInAsync(account.Id, Browser(matgate));
+        var connection = new RemoteConnection
+        {
+            Name = "ERP", Host = "erp", Via = ConnectVia.Matgate, MatgateAccountId = account.Id, MatgateConnectionId = Guid.NewGuid(), SessionOnMatgate = true, Quality = SessionQuality.Medium,
+        };
+        UltraLow.Choose(connection.Id, true);
+
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        var matgateSide = new TaskCompletionSource<WebSocket>();
+        Uri? asked = null;
+        MatgateRelay.ConnectForTests = async (uri, _, cancellationToken) =>
+        {
+            asked = uri;
+            var client = new TcpClient();
+            await client.ConnectAsync(IPAddress.Loopback, ((IPEndPoint)listener.LocalEndpoint).Port, cancellationToken);
+            var there = await listener.AcceptTcpClientAsync(cancellationToken);
+            matgateSide.SetResult(WebSocket.CreateFromStream(there.GetStream(), isServer: true, subProtocol: null, keepAliveInterval: TimeSpan.Zero));
+            return WebSocket.CreateFromStream(client.GetStream(), isServer: false, subProtocol: null, keepAliveInterval: TimeSpan.Zero);
+        };
+
+        var host = new RecordingHost();
+        await using var screen = (MatgateScreen)await SessionTargets.BackendAsync(connection, SessionTargets.LoginOf(connection), 1280, 720, host, CancellationToken.None);
+        var connecting = screen.ConnectAsync(CancellationToken.None);
+        var far = await matgateSide.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Contains("quality=ultra&", asked!.Query, StringComparison.Ordinal);
+        Assert.EndsWith("&picture=h264", asked.Query, StringComparison.Ordinal);
+        await Send(far, "screen.ready", new() { ["width"] = 64, ["height"] = 32, ["colours"] = 16 });
+        await connecting.WaitAsync(TimeSpan.FromSeconds(5));
+
+        // Something that is no video: acknowledged, no picture, and a key picture is asked for.
+        await Send(far, "screen.video", new() { ["seq"] = 1, ["key"] = false, ["width"] = 32, ["height"] = 16 }, [0, 0, 0, 1, 0x41, 0x9a, 0x02, 0x03, 0x04]);
+        var (first, second) = (await Receive(far), await Receive(far));
+        Assert.Equal(["screen.ack", "screen.key"], new[] { first.Op, second.Op }.Order(StringComparer.Ordinal));
+        Assert.False(screen.IsVideo);
+
+        // Half the desktop's size, the left half dark, the right half light.
+        var luma = new byte[32 * 16];
+        for (var i = 0; i < luma.Length; i++)
+        {
+            luma[i] = (byte)(i % 32 < 16 ? 16 : 235);
+        }
+
+        var chroma = new byte[16 * 8];
+        Array.Fill(chroma, (byte)128);
+        await Send(far, "screen.video", new() { ["seq"] = 2, ["key"] = true, ["width"] = 32, ["height"] = 16 }, new H264PcmStream(32, 16).KeyPicture(luma, chroma, chroma).ToArray());
+        var ack = await Receive(far);
+        Assert.Equal(("screen.ack", 2L), (ack.Op, ack.Data["seq"]!.GetValue<long>()));
+        Assert.True(screen.IsVideo);
+        Assert.Equal((0, 0, 64, 32), host.Dirty.Last());
+        byte[] row = [];
+        Assert.True(screen.WithFrame((bgrx, stride, width, height) =>
+        {
+            Assert.Equal((64, 32), (width, height)); // the pointer moves in the desktop's size
+            row = bgrx.Slice(stride * 20, stride).ToArray();
+        }));
+        Assert.True(row[4 * 20] < 4 && row[4 * 44] > 251, $"dark {row[4 * 20]}, light {row[4 * 44]}");
+    }
+
+    [Fact]
+    public void APictureIsStretchedWithoutLosingItsColoursAndWithoutSteps()
+    {
+        // Two pixels to four: the ends stay, between them it runs over - in every one of the four bytes.
+        byte[] small = [0, 200, 40, 255, 200, 0, 80, 255];
+        var large = new byte[4 * 2 * 4];
+        PictureStretch.Draw(small, 2, 1, large, 4, 2);
+        Assert.Equal(small[..4], large[..4]);
+        Assert.Equal([50, 150, 50, 255], large[4..8]);
+        Assert.Equal([150, 50, 70, 255], large[8..12]);
+        Assert.Equal(small[4..], large[12..16]);
+        Assert.Equal(large[..16], large[16..]);
+
+        // In bands: the same as one piece would be, no seam (every row grows by the same).
+        var (width, height) = (1920, 1080);
+        var ramp = new byte[width / 2 * (height / 2) * 4];
+        for (var i = 0; i < ramp.Length; i++)
+        {
+            ramp[i] = (byte)(i / 4 / (width / 2) * 255 / (height / 2));
+        }
+
+        var whole = new byte[width * height * 4];
+        PictureStretch.Draw(ramp, width / 2, height / 2, whole, width, height);
+        for (var y = 1; y < height; y++)
+        {
+            Assert.InRange(whole[y * width * 4] - whole[(y - 1) * width * 4], 0, 1);
+        }
+    }
+
+    [Fact]
+    public void AnUnknownQualityOfANewerAppIsReadAsAutoAndUltraLowStaysOnThisComputer()
+    {
+        using var data = new TestData();
+        var options = new System.Text.Json.JsonSerializerOptions { Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() } };
+        RemoteConnection Read(string quality) => System.Text.Json.JsonSerializer.Deserialize<RemoteConnection>("{\"Name\":\"a\",\"Quality\":" + quality + "}", options)!;
+        Assert.Equal(SessionQuality.Auto, Read("\"Ultra\"").Quality);
+        Assert.Equal(SessionQuality.Fast, Read("\"Fast\"").Quality);
+        Assert.Equal(SessionQuality.Low, Read("2").Quality);
+        Assert.Equal(SessionQuality.Auto, Read("9").Quality);
+        Assert.Contains("\"Quality\":\"Fast\"", System.Text.Json.JsonSerializer.Serialize(new RemoteConnection { Quality = SessionQuality.Fast }, options), StringComparison.Ordinal);
+
+        var direct = new RemoteConnection { Name = "a", Host = "b" };
+        var onMatgate = direct with { Id = Guid.NewGuid(), Via = ConnectVia.Matgate, SessionOnMatgate = true };
+        UltraLow.Choose(direct.Id, true);
+        UltraLow.Choose(onMatgate.Id, true);
+        Assert.False(UltraLow.IsChosen(direct)); // nobody makes the picture smaller there
+        Assert.Equal(H264Codec.IsSupported, UltraLow.IsChosen(onMatgate));
+        UltraLow.Choose(onMatgate.Id, false);
+        Assert.False(UltraLow.IsChosen(onMatgate));
     }
 
     [Fact]
