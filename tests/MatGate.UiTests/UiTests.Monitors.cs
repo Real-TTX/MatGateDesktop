@@ -159,7 +159,7 @@ public sealed partial class UiTests
         window.ShowConnectionForm(null);
         Settle(window);
         var form = window.ConnectionForm;
-        var protocol = form.GetLogicalDescendants().OfType<ComboBox>().First(box => box.ItemCount == Enum.GetValues<ConnectionProtocol>().Length);
+        var protocol = form.GetLogicalDescendants().OfType<ComboBox>().First(box => box.ItemCount == Enum.GetValues<ConnectionProtocol>().Length - 1); // all but the agent, which is only on its server
         var switches = form.GetLogicalDescendants().OfType<ToggleSwitch>().Where(item => (Avalonia.Automation.AutomationProperties.GetName(item) ?? "").Contains("Zertifikat")).ToList();
         Assert.NotEmpty(switches);
         protocol.SelectedIndex = (int)ConnectionProtocol.Web;

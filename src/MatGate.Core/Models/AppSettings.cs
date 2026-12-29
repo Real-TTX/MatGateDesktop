@@ -92,6 +92,9 @@ public sealed record AppSettings
     /// <summary>Matgate servers this computer may connect through (gateway) and later take the library from.</summary>
     public IReadOnlyList<MatgateAccount> MatgateAccounts { get; init; } = [];
 
+    /// <summary>The MatGate agent of this computer, when it was installed here ("Agent installieren"); null: none, or somebody else's.</summary>
+    public InstalledAgent? Agent { get; init; }
+
     /// <summary>Desk servers (Matgate, MatDesk: Desk-API v1) the Desk connections "Desk-ID @ Konto" go through.</summary>
     public IReadOnlyList<DeskAccount> DeskAccounts { get; init; } = [];
 
@@ -158,6 +161,13 @@ public sealed record MatgateAccount
 
     /// <summary>The version Matgate answered at the last check.</summary>
     public string LastVersion { get; init; } = "";
+
+    /// <summary>What the server can do for apps, as it said when the library was read last (<c>/app/api/me</c>); empty: an older one, or not asked yet.</summary>
+    public IReadOnlyList<string> Features { get; init; } = [];
+
+    /// <summary>Agents can be opened and created from here (Matgate 0.107 on).</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool HasAgents => Features.Contains("agent", StringComparer.Ordinal);
 
     /// <summary>This computer's device in Matgate (Konto › Sicherheit › Geräte); null: not signed in.</summary>
     public Guid? DeviceId { get; init; }

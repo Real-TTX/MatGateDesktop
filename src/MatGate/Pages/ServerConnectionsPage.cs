@@ -13,8 +13,8 @@ namespace MatGate.Pages;
 
 /// <summary>
 /// The connections of a MatGate server, the same page as "Verbindungen" has for the own ones: "Verbindungen" of a server or one of its folders in the
-/// menu opens it. Toolbar: search, protocol, folder, sort + direction. Below: Verbinden, Neue Verbindung, Bearbeiten, Duplizieren, Übernehmen,
-/// Aktualisieren … Löschen (F2, Del) - each only as far as the server allows it.
+/// menu opens it. At its title: Agent installieren (this computer). Toolbar: search, protocol, folder, sort + direction. Below: Verbinden (of an agent also Dateien, Terminal),
+/// Neue Verbindung, Bearbeiten, Duplizieren, Übernehmen, Aktualisieren … Löschen (F2, Del) - each only as far as the server allows it.
 /// </summary>
 public sealed class ServerConnectionsPage : UserControl
 {
@@ -27,6 +27,9 @@ public sealed class ServerConnectionsPage : UserControl
     private readonly ComboBox _sort;
     private readonly ToggleButton _descending = new() { Padding = new Thickness(8, 4) };
     private readonly Button _connect = Ui.Button("play", T("Verbinden", "Connect"), "MatButton.Primary");
+    private readonly Button _files = Ui.Button("folder", T("Dateien", "Files"));
+    private readonly Button _terminal = Ui.Button("terminal", T("Terminal", "Terminal"));
+    private readonly AgentSetupButton _agent = new();
     private readonly Button _new = Ui.Button("plus", T("Neue Verbindung", "New connection"));
     private readonly Button _edit = Ui.Button("edit", T("Bearbeiten", "Edit"));
     private readonly Button _duplicate = Ui.Button("copy", T("Duplizieren", "Duplicate"));
@@ -48,14 +51,14 @@ public sealed class ServerConnectionsPage : UserControl
             T("Name, Adresse, Benutzer oder Notiz suchen", "Search name, address, user or note"),
             T("Verbindungen auf dem Server", "Connections on the server"),
             Item);
-        _layout.HeadEnd = _view;
+        _layout.HeadEnd = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, Children = { _agent, _view } };
         _layout.ShowAs(_view.AsTiles, Item);
         _view.Changed += (_, _) =>
         {
             SettingsService.Remember(settings => settings with { ConnectionsAsTiles = _view.AsTiles });
             _layout.ShowAs(_view.AsTiles, Item);
         };
-        _protocol = _layout.Toolbar.AddChoice(T("Protokoll", "Protocol"), [T("Alle Protokolle", "All protocols"), .. Protocols.MatgateNames], 150);
+        _protocol = _layout.Toolbar.AddChoice(T("Protokoll", "Protocol"), [T("Alle Protokolle", "All protocols"), .. Protocols.MatgateFilterNames], 150);
         _folder = _layout.Toolbar.AddChoice(T("Ordner", "Folder"), [T("Alle Ordner", "All folders")], 130);
         _sort = _layout.Toolbar.AddChoice(T("Sortierung", "Sort"), [T("Nach Name", "By name"), T("Nach Adresse", "By address"), T("Nach Protokoll", "By protocol")], 150);
         _descending.Content = new MatIcon { Icon = "sort", Size = 16 };
@@ -74,7 +77,7 @@ public sealed class ServerConnectionsPage : UserControl
             Refresh();
         };
 
-        _layout.Actions.Children.AddRange([_connect, _new, _edit, _duplicate, _takeOver, _reload, _delete]);
+        _layout.Actions.Children.AddRange([_connect, _files, _terminal, _new, _edit, _duplicate, _takeOver, _reload, _delete]);
         ActionBar.SetSeparated(_delete, true);
         ToolTip.SetTip(_takeOver, T("In die eigene Bibliothek übernehmen", "Take over into your own library"));
         _layout.UseKeys(_edit, _delete);
@@ -87,6 +90,9 @@ public sealed class ServerConnectionsPage : UserControl
                 await ConnectAsync(item);
             }
         };
+        _files.Click += async (_, _) => await OpenServiceAsync(ConnectionKind.Files);
+        _terminal.Click += async (_, _) => await OpenServiceAsync(ConnectionKind.Terminal);
+        _agent.Told = _layout.Message.Show;
         _new.Click += (_, _) => New();
         _edit.Click += (_, _) =>
         {
@@ -139,6 +145,9 @@ public sealed class ServerConnectionsPage : UserControl
 
     public ActionBar Actions => _layout.Actions;
 
+    /// <summary>"Agent installieren" / "Agent entfernen" (this computer).</summary>
+    public AgentSetupButton AgentButton => _agent;
+
     /// <summary>The server shown.</summary>
     public Guid AccountId => _accountId;
 
@@ -181,7 +190,7 @@ public sealed class ServerConnectionsPage : UserControl
         var result = MatgateService.Query(_accountId, new ConnectionQuery
         {
             Search = _layout.Toolbar.SearchText,
-            Protocol = _protocol.SelectedIndex > 0 ? (ConnectionProtocol)(_protocol.SelectedIndex - 1) : null,
+            Protocol = _protocol.SelectedIndex > 0 ? Protocols.MatgateFilter[_protocol.SelectedIndex - 1] : null,
             Sort = Sorts[Math.Max(0, _sort.SelectedIndex)],
             Descending = _descending.IsChecked == true,
             Page = _page + 1,
@@ -239,7 +248,12 @@ public sealed class ServerConnectionsPage : UserControl
         var item = _layout.SelectedItem;
         var canCreate = MatgateService.CanCreate(_accountId);
         _connect.IsEnabled = item?.ProtocolKind is { } kind && (!item.IsWatchOnly || kind.IsScreen());
-        _new.IsVisible = _duplicate.IsVisible = canCreate;
+        var isAgent = item?.ProtocolKind?.IsAgent() == true;
+        _files.IsVisible = _terminal.IsVisible = isAgent && item is { IsWatchOnly: false };
+        _agent.Load(_accountId);
+        _new.IsVisible = canCreate;
+        _duplicate.IsVisible = canCreate && !isAgent; // an agent is one computer, and stays on its server
+        _takeOver.IsVisible = !isAgent;
         _duplicate.IsEnabled = item is { IsWatchOnly: false };
         _edit.IsEnabled = item is not null && MatgateService.CanEdit(item);
         _delete.IsEnabled = item is not null && MatgateService.CanDelete(item);
@@ -247,11 +261,19 @@ public sealed class ServerConnectionsPage : UserControl
         _reload.IsEnabled = MatgateService.Find(_accountId)?.IsSignedIn == true;
     }
 
-    private async Task ConnectAsync(MatgateConnectionItem item)
+    private async Task OpenServiceAsync(ConnectionKind service)
+    {
+        if (_layout.SelectedItem is { } item)
+        {
+            await ConnectAsync(item, service);
+        }
+    }
+
+    private async Task ConnectAsync(MatgateConnectionItem item, ConnectionKind? service = null)
     {
         try
         {
-            await SessionLauncher.OpenAsync(MatgateService.TakenOver(_accountId, item.Id) ?? MatgateService.AsConnection(_accountId, item), Ui.WindowOf(this));
+            await SessionLauncher.OpenAsync(MatgateService.TakenOver(_accountId, item.Id) ?? MatgateService.AsConnection(_accountId, item), Ui.WindowOf(this), service);
         }
         catch (BusinessException exception)
         {

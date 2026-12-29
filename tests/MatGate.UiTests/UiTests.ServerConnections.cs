@@ -31,6 +31,9 @@ public sealed partial class UiTests
         /// <summary>The next change is refused with this ("error", "field").</summary>
         public (string Error, string? Field)? Refuse { get; set; }
 
+        /// <summary>What it says about its agents (<c>/app/api/agent/…</c>).</summary>
+        public string AgentStatus { get; set; } = """{"online":false,"offline":"notConnected","services":[]}""";
+
         /// <summary>The answers to changes wait for this (a slow server).</summary>
         public TaskCompletionSource? Hold { get; set; }
 
@@ -55,6 +58,11 @@ public sealed partial class UiTests
             if (path == "/app/api/library")
             {
                 return Json(Library);
+            }
+
+            if (path.StartsWith("/app/api/agent/", StringComparison.Ordinal))
+            {
+                return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(AgentStatus, System.Text.Encoding.UTF8, "application/json") };
             }
 
             if (!path.StartsWith("/app/api/connections", StringComparison.Ordinal))

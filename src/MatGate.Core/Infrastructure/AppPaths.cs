@@ -45,6 +45,9 @@ public static class AppPaths
     /// </summary>
     public static string RemoteDesktopLicenceDirectory => Path.Combine(DataDirectory, "rdp-licenses");
 
+    /// <summary>Where the password of a new agent waits for its setup, in a file only this user can read; the setup deletes it (AgentSetup).</summary>
+    public static string SecretFileDirectory => Path.Combine(DataDirectory, "tmp");
+
     /// <summary>True when a developer or a test pointed MatGate to its own folder: it is then its own instance.</summary>
     public static bool HasOverride => _dataDirectoryOverride is not null;
 

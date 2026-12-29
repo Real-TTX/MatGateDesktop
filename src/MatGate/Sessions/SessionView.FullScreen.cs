@@ -235,7 +235,7 @@ public sealed partial class SessionView
             menu.Items.Add(display);
         }
 
-        if (_connection.Protocol == ConnectionProtocol.Rdp)
+        if (HasSound)
         {
             _soundItem.Icon = new IconLabel { Icon = "bell" };
             _soundItem.Click += (_, _) => SetSound(!_soundOn);
@@ -247,7 +247,12 @@ public sealed partial class SessionView
             menu.Items.Add(_requestItem);
         }
 
-        if (_connection.Protocol is ConnectionProtocol.Rdp or ConnectionProtocol.Desk)
+        if (IsAgent)
+        {
+            menu.Items.Add(_agentMonitorsItem);
+        }
+
+        if (TakesSecureAttention)
         {
             var secureAttention = new MenuItem { Header = T("Strg+Alt+Entf senden", "Send Ctrl+Alt+Del"), Icon = new IconLabel { Icon = "keyboard" } };
             secureAttention.Click += (_, _) =>
@@ -299,10 +304,10 @@ public sealed partial class SessionView
     }
 
     /// <summary>A menu or panel of the bar is open: the bar stays.</summary>
-    private bool IsBarBusy => (_barMenu.Flyout?.IsOpen ?? false) || (_display.Flyout?.IsOpen ?? false) || (_monitors.Flyout?.IsOpen ?? false) || (_status.Flyout?.IsOpen ?? false);
+    private bool IsBarBusy => (_barMenu.Flyout?.IsOpen ?? false) || (_display.Flyout?.IsOpen ?? false) || (_monitors.Flyout?.IsOpen ?? false) || (_agentMonitors.Flyout?.IsOpen ?? false) || (_status.Flyout?.IsOpen ?? false);
 
     /// <summary>A remote desktop (also before the view knows its parts: the constructor builds the bar first).</summary>
-    private bool IsScreenKind => _connection.Protocol.IsScreen();
+    private bool IsScreenKind => _connection.Kind == ConnectionKind.Screen;
 
     private static Button WindowButton(string icon, string text, Action click)
     {

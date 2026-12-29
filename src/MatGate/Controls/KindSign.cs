@@ -44,7 +44,7 @@ public sealed class KindSign : Control
         ConnectionProtocol.MsSql => isDark ? "#f5776e" : "#e0483e",
         ConnectionProtocol.MySql => isDark ? "#3fbdd0" : "#0b8a9e",
         ConnectionProtocol.Postgres => isDark ? "#7fa1f5" : "#4a74d9",
-        _ => isDark ? "#5bc2a8" : "#0a7d57",
+        _ => isDark ? "#5bc2a8" : "#0a7d57", // Desk and Agent: MatGate's own colour, as on its page
     });
 
     /// <summary>The letters on the sign of a database: the three share a symbol.</summary>
@@ -128,7 +128,7 @@ public sealed class KindSign : Control
         var (lines, area) = kind switch
         {
             ConnectionProtocol.Rdp => ("", "M3 5.6 10.4 4.6v6.8H3z M11.6 4.4 21 3v8.4h-9.4z M3 12.6h7.4v6.8L3 18.4z M11.6 12.6H21V21l-9.4-1.4z"),
-            ConnectionProtocol.Vnc => ("M5 4h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z M8 21h8 M12 17v4", ""),
+            ConnectionProtocol.Vnc or ConnectionProtocol.Agent => ("M5 4h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z M8 21h8 M12 17v4", ""),
             ConnectionProtocol.Ssh => ("M4 7l5 5-5 5 M12 18h8", ""),
             ConnectionProtocol.Sftp => ("M3 8a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z M10 12h4a1 1 0 0 1 1 1v3a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1v-3a1 1 0 0 1 1-1z M10.5 12v-1.5a1.5 1.5 0 0 1 3 0V12", ""),
             ConnectionProtocol.Ftp => ("M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2 M7 9l5-5 5 5 M12 4v12 M8 13l4 4 4-4", ""),

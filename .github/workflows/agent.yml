@@ -1,0 +1,99 @@
+name: agent
+
+# The MatGate agent out of the app, for real (MatgateEndToEndTests.Agent.cs): a MatGate server of the submodule on this computer, the app's button "Agent installieren", then the
+# screen, the files and a terminal of this computer, and "Agent entfernen". Twice: with the agent of the submodule as an ordinary program in its test mode (a drawn picture: video,
+# mouse, keys, monitors), and with the agent of the release (agent-latest) really installed as a service - which only a throwaway computer may be used for. So never on the Mac mini:
+# the Mac runs for pull requests only, on GitHub's.
+
+on:
+  pull_request:
+    paths:
+      - 'src/MatGate.Core/Business/Agent*.cs'
+      - 'src/MatGate.Core/Business/Matgate*.cs'
+      - 'src/MatGate.Core/Business/FileSession.cs'
+      - 'src/MatGate/Controls/AgentSetupButton.cs'
+      - 'src/MatGate/Sessions/SessionView*.cs'
+      - 'tests/MatGate.UiTests/MatgateEndToEndTests*.cs'
+      - 'external/**'
+      - '.github/workflows/agent.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: agent-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DOTNET_VERSION: '10.0.x'
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+
+jobs:
+  agent:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ github.event_name == 'pull_request' && fromJSON('["windows-latest", "macos-latest"]') || fromJSON('["windows-latest"]') }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          submodules: recursive
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+
+      - name: Build the app, the server and the agent
+        run: |
+          dotnet build tests/MatGate.UiTests/MatGate.UiTests.csproj -c Release
+          dotnet build external/Matgate/Matgate/Matgate.csproj -c Release -o "$RUNNER_TEMP/server"
+          dotnet build external/Matgate/agent/Matgate.Agent/Matgate.Agent.csproj -c Release -o "$RUNNER_TEMP/agent"
+
+      # A user and password made for this run, on 127.0.0.1 only.
+      - name: Start the server
+        run: |
+          password="$(openssl rand -hex 16)"; echo "::add-mask::$password"
+          {
+            echo "MATGATE_E2E_MATGATE=http://127.0.0.1:18200"
+            echo "MATGATE_E2E_MATGATE_USER=admin@example.com"
+            echo "MATGATE_E2E_MATGATE_PASSWORD=$password"
+            echo "MATGATE_SCREENSHOTS=${{ github.workspace }}/screenshots"
+          } >> "$GITHUB_ENV"
+          mkdir -p "$RUNNER_TEMP/data"
+          cd "$RUNNER_TEMP/server"
+          MATGATE_DATA_DIR="$RUNNER_TEMP/data" MATGATE_ADMIN_USER=admin@example.com MATGATE_ADMIN_PASSWORD="$password" ASPNETCORE_URLS=http://127.0.0.1:18200 \
+            nohup dotnet Matgate.dll > "$RUNNER_TEMP/server.log" 2>&1 &
+          for i in $(seq 1 60); do curl -fsS http://127.0.0.1:18200/health && exit 0; sleep 1; done
+          cat "$RUNNER_TEMP/server.log"; exit 1
+
+      - name: The agent of the submodule, as a program
+        timeout-minutes: 6
+        run: |
+          export MATGATE_E2E_AGENT="$RUNNER_TEMP/agent/matgate-agent${{ runner.os == 'Windows' && '.exe' || '' }}"
+          dotnet test tests/MatGate.UiTests/MatGate.UiTests.csproj -c Release --no-build --logger GitHubActions --logger "console;verbosity=detailed" --filter "DisplayName~One_button_installs_an_agent_whose" --blame-hang-timeout 4m --blame-hang-dump-type none
+
+      - name: The agent of the release, installed as a service
+        timeout-minutes: 8
+        run: |
+          export MATGATE_E2E_AGENT=install MATGATE_SCREENSHOTS="${{ github.workspace }}/screenshots/installed"
+          dotnet test tests/MatGate.UiTests/MatGate.UiTests.csproj -c Release --no-build --logger GitHubActions --logger "console;verbosity=detailed" --filter "DisplayName~One_button_installs_an_agent_whose" --blame-hang-timeout 6m --blame-hang-dump-type none
+
+      - name: What the server said
+        if: always()
+        run: tail -60 "$RUNNER_TEMP/server.log" || true
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshots-agent-${{ runner.os }}
+          path: screenshots/
+          retention-days: 7
+          if-no-files-found: ignore

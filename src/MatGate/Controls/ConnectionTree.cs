@@ -449,11 +449,11 @@ public sealed class ConnectionTree : UserControl
     }
 
     /// <summary>A connection of a Matgate, straight from its library (the own one taken over from it, if there is one).</summary>
-    private async Task ConnectAsync(Guid accountId, MatgateConnectionItem item)
+    private async Task ConnectAsync(Guid accountId, MatgateConnectionItem item, ConnectionKind? service = null)
     {
         try
         {
-            await SessionLauncher.OpenAsync(MatgateService.TakenOver(accountId, item.Id) ?? MatgateService.AsConnection(accountId, item), Ui.WindowOf(this));
+            await SessionLauncher.OpenAsync(MatgateService.TakenOver(accountId, item.Id) ?? MatgateService.AsConnection(accountId, item), Ui.WindowOf(this), service);
         }
         catch (BusinessException exception)
         {
@@ -563,6 +563,15 @@ public sealed class ConnectionTree : UserControl
                 {
                     items.Add(Item("plus", T("Neue Verbindung hier", "New connection here"), () => main()?.ShowMatgateConnectionForm(account.Id, null)));
                 }
+
+                if (AgentSetup.IsOffered(account.Id))
+                {
+                    items.Add(Item(AgentSetupButton.Icon, T("Agent installieren …", "Install agent …"), async () =>
+                    {
+                        main()?.ShowServerConnections(account.Id);
+                        await (main()?.ServerConnectionsPage.AgentButton.RunAsync() ?? Task.CompletedTask);
+                    }));
+                }
             }
 
             if (source.HasDesk)
@@ -593,17 +602,24 @@ public sealed class ConnectionTree : UserControl
         else if (row is { MatgateItem: { } item, MatgateAccountId: { } accountId })
         {
             items.Add(Item(item.IsWatchOnly ? "eye" : "play", item.IsWatchOnly ? T("Ansehen", "View") : T("Verbinden", "Connect"), async () => await ConnectAsync(accountId, item)));
+            var isAgent = item.ProtocolKind?.IsAgent() == true;
+            if (isAgent && !item.IsWatchOnly)
+            {
+                items.Add(Item("folder", T("Dateien", "Files"), async () => await ConnectAsync(accountId, item, ConnectionKind.Files)));
+                items.Add(Item("terminal", T("Terminal", "Terminal"), async () => await ConnectAsync(accountId, item, ConnectionKind.Terminal)));
+            }
+
             if (MatgateService.CanEdit(item))
             {
                 items.Add(Item("edit", T("Bearbeiten", "Edit"), () => Edit(row)));
             }
 
-            if (!item.IsWatchOnly && MatgateService.CanCreate(accountId))
+            if (!item.IsWatchOnly && !isAgent && MatgateService.CanCreate(accountId))
             {
                 items.Add(Item("copy", T("Duplizieren", "Duplicate"), () => main()?.DuplicateOnServer(accountId, item)));
             }
 
-            if (!locked && !item.IsWatchOnly && MatgateService.TakenOver(accountId, item.Id) is null)
+            if (!locked && !item.IsWatchOnly && !isAgent && MatgateService.TakenOver(accountId, item.Id) is null)
             {
                 items.Add(Item("download", T("In die eigene Bibliothek übernehmen", "Take over into your own library"), () => Run(() => MatgateService.TakeOver(accountId, item.Id))));
             }

@@ -23,12 +23,18 @@ public enum ConnectionProtocol
 
     /// <summary>A computer behind a desk server (Desk-API v1): its Desk-ID on an account (Matgate, MatDesk).</summary>
     Desk = 11,
+
+    /// <summary>
+    /// A MatGate agent (Matgate 0.107): a small service on a computer whose screen, files and terminals the MatGate server passes on. Only in the library of that
+    /// server, never in the own one or the cloud - versions that do not know the name could not read it.
+    /// </summary>
+    Agent = 12,
 }
 
 /// <summary>What kind of session a protocol opens.</summary>
 public enum ConnectionKind
 {
-    /// <summary>A remote desktop: RDP, VNC.</summary>
+    /// <summary>A remote desktop: RDP, VNC (and what an agent opens first).</summary>
     Screen,
 
     /// <summary>A terminal: SSH.</summary>
@@ -60,6 +66,9 @@ public static class ConnectionKinds
     /// <summary>A computer behind a desk server (shown like a remote desktop): no login, no gateway - its Desk-ID and desk account decide.</summary>
     public static bool IsDesk(this ConnectionProtocol protocol) => protocol == ConnectionProtocol.Desk;
 
+    /// <summary>A MatGate agent: what a session of it shows - screen, files, a terminal - is said by <see cref="RemoteConnection.Agent"/>.</summary>
+    public static bool IsAgent(this ConnectionProtocol protocol) => protocol == ConnectionProtocol.Agent;
+
     /// <summary>Matgate's name of the protocol in its app API ("rdp", "sftp", "website", "mssql", …).</summary>
     public static string MatgateName(this ConnectionProtocol protocol) => protocol == ConnectionProtocol.Web ? "website" : protocol.ToString().ToLowerInvariant();
 
@@ -77,6 +86,7 @@ public static class ConnectionKinds
         "mssql" => ConnectionProtocol.MsSql,
         "mysql" => ConnectionProtocol.MySql,
         "postgres" => ConnectionProtocol.Postgres,
+        "agent" => ConnectionProtocol.Agent,
         _ => null,
     };
 
@@ -252,6 +262,16 @@ public sealed record RemoteConnection
     /// </summary>
     public bool DeskViewOnly { get; init; }
 
+    // ---- Agent ----
+
+    /// <summary>An open <see cref="ConnectionProtocol.Agent"/>: what of it this session shows (filled in when it is opened, never stored).</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public AgentSession? Agent { get; init; }
+
+    /// <summary>What a session of this connection is: a picture, a terminal, files … (an agent offers several, the session has one of them).</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public ConnectionKind Kind => Agent?.Service.Kind ?? Protocol.KindOf();
+
     // ---- Kept by the app ----
 
     public DateTimeOffset? LastUsed { get; init; }
@@ -272,6 +292,7 @@ public sealed record RemoteConnection
         ConnectionProtocol.MsSql => 1433,
         ConnectionProtocol.MySql => 3306,
         ConnectionProtocol.Postgres => 5432,
+        ConnectionProtocol.Agent => 7488,
         _ => 3389,
     };
 }

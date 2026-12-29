@@ -69,13 +69,18 @@ public static class SessionTargets
 
     /// <summary>
     /// The backend of a session: a session on Matgate (<see cref="RemoteConnection.SessionOnMatgate"/>, shown by <see cref="MatgateScreen"/>),
-    /// a computer behind a desk server (<see cref="ConnectionProtocol.Desk"/>, the desk mode of <see cref="MatgateScreen"/>), or the engine's own RDP/VNC client - directly or through the relay of its Matgate.
+    /// a computer behind a desk server (<see cref="ConnectionProtocol.Desk"/>, the desk mode of <see cref="MatgateScreen"/>), the screen of an agent (its agent mode), or the engine's own RDP/VNC client - directly or through the relay of its Matgate.
     /// </summary>
     public static async Task<IScreenBackend> BackendAsync(RemoteConnection connection, SessionLogin login, int fitWidth, int fitHeight, IScreenHost host, CancellationToken cancellationToken, IReadOnlyList<ScreenMonitor>? monitors = null, DeskScreenCallbacks? desk = null)
     {
         if (connection.Protocol.IsDesk())
         {
             return MatgateScreen.ForDesk(connection, fitWidth, fitHeight, host, desk ?? throw new BusinessException(T("Eine Desk-Sitzung braucht jemanden, der das Kennwort des anderen PCs erfragt.", "A desk session needs someone to ask for the password of the other PC.")));
+        }
+
+        if (connection.Protocol.IsAgent())
+        {
+            return MatgateScreen.ForAgent(connection, host, await H264Codec.PrepareAsync(cancellationToken));
         }
 
         if (connection.Via == ConnectVia.Matgate && connection.SessionOnMatgate)

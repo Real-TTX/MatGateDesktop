@@ -1,4 +1,5 @@
 using MatCloud.Contract;
+using Matgate.Agent.Install;
 using MatGate.Core.Business;
 using MatGate.Core.Infrastructure;
 
@@ -21,6 +22,10 @@ internal sealed class TestData : IDisposable
         LibraryStore.Reset();
         MatgateStore.Reset();
         TokenStore.UseMemoryForTests(true);
+        // no agent of this computer, no download of one and no question for administrator rights
+        AgentPackage.HandlerForTests = () => throw new HttpRequestException("offline in tests");
+        ElevatedAgent.InstalledProgramForTests = () => Path.Combine(Folder, "no-agent");
+        ElevatedAgent.RunnerForTests = (_, _, _) => throw new InvalidOperationException("no setup in tests");
         H264Codec.ResetForTests();
         H264Codec.FetchForTests = (_, _) => throw new HttpRequestException("offline in tests"); // tiles, unless a test brings the decoder
         CloudHandoff.Folder = Path.Combine(Folder, "handoff"); // never the sign-in a real MatLauncher left
@@ -46,6 +51,8 @@ internal sealed class TestData : IDisposable
 
     public void Dispose()
     {
+        AgentPackage.HandlerForTests = null;
+        ElevatedAgent.InstalledProgramForTests = null;
         H264Codec.ResetForTests();
         CloudSyncService.Stop();
         MatgateRelay.CloseAll();

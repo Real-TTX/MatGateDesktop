@@ -44,6 +44,9 @@
          live in, Mat.Agent, is a whole agent (screen capture, sound, WinForms) that a viewer has no use for. -->
     <Compile Include="..\..\external\Matgate\agent\Mat.Agent\Desk\DeskLan.cs" Link="Matgate\DeskLan.cs" />
     <Compile Include="..\..\external\Matgate\Mat.Desk.Server\Wire\AgentWire.cs" Link="Matgate\AgentWire.cs" />
+    <!-- "Agent installieren" (AgentSetup.cs): loading Matgate's agent, checked, and its setup with administrator rights - the same way as in MatDesk and QuickDesk. -->
+    <Compile Include="..\..\external\Matgate\agent\Mat.Agent\Install\AgentPackage.cs" Link="Matgate\AgentPackage.cs" />
+    <Compile Include="..\..\external\Matgate\agent\Mat.Agent\Install\ElevatedAgent.cs" Link="Matgate\ElevatedAgent.cs" />
   </ItemGroup>
 
 </Project>
