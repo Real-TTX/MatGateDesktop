@@ -20,7 +20,7 @@ internal sealed record BrowserOptions(
     Func<(string UserName, string Password)?> BasicCredentials,
     IReadOnlyList<WebCookie> Cookies);
 
-/// <summary>The browser engine of the platform in a control: WebView2 (Windows), WKWebView (macOS).</summary>
+/// <summary>The browser engine of the platform in a control: WebView2 (Windows), WKWebView (macOS), WebKitGTK (Linux).</summary>
 internal interface IBrowser
 {
     Control Control { get; }
@@ -118,7 +118,7 @@ public sealed class WebPanel : UserControl, ISessionPanel
             return new WebView2Browser();
         }
 #endif
-        return OperatingSystem.IsMacOS() ? new WebKitBrowser() : null;
+        return OperatingSystem.IsMacOS() ? new WebKitBrowser() : OperatingSystem.IsLinux() ? new LinuxBrowser() : null;
     }
 
     public async Task ConnectAsync(AskSignIn ask, CancellationToken cancellationToken)

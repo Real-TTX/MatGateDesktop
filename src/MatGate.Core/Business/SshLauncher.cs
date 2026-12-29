@@ -7,7 +7,7 @@ namespace MatGate.Core.Business;
 
 /// <summary>
 /// SSH connections open in a terminal of the system with the system's OpenSSH (Windows Terminal or a console window on Windows,
-/// Terminal.app on macOS) - or in the terminal named in the settings ("{ssh}" stands for the command). The password is typed in
+/// Terminal.app on macOS, the terminal of the desktop on Linux) - or in the terminal named in the settings ("{ssh}" stands for the command). The password is typed in
 /// the terminal: MatGate never puts it on a command line.
 /// </summary>
 public static class SshLauncher
@@ -93,12 +93,12 @@ public static class SshLauncher
                     Process.Start(startInfo)?.Dispose();
                 }
             }
-            else
+            else if (OperatingSystem.IsLinux())
             {
-                Start("x-terminal-emulator", ["-e", "ssh", .. Arguments(connection, through)]);
+                LinuxApp.StartTerminal(null, ["ssh", .. Arguments(connection, through)]);
             }
         }
-        catch (System.ComponentModel.Win32Exception exception)
+        catch (Exception exception) when (exception is System.ComponentModel.Win32Exception or InvalidOperationException)
         {
             Log.Warning($"SSH terminal could not be started: {exception.Message}");
             throw new BusinessException(T("Das Terminal konnte nicht gestartet werden. Ist OpenSSH installiert? (Einstellungen › Sitzungen › Terminal)", "The terminal could not be started. Is OpenSSH installed? (Settings › Sessions › Terminal)"));
