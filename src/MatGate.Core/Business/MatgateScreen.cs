@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Mat.Remote.Contracts.Desk;
 using Matgate.Display;
+using Matgate.Display.Video;
 using MatGate.Core.Infrastructure;
 using MatGate.Core.Models;
 
@@ -13,8 +14,9 @@ namespace MatGate.Core.Business;
 /// "Sitzung auf Matgate" (Matgate's docs/matgate-plan.md, stage 3): the remote desktop runs in Matgate - with Matgate's login, the one
 /// only Matgate knows - and this backend shows it. It is an <see cref="IScreenBackend"/> like the engine's own RDP and VNC clients, so the
 /// session window does not know the difference. The WebSocket (<c>/app/api/screen/&lt;connection&gt;</c>) speaks Matgate's screen
-/// protocol (frames of a 4-byte header length, a JSON header and a payload); the picture comes as "screen.tiles" - pieces of the screen,
-/// BGRX rows in zlib - each acknowledged, which paces Matgate. Keys and pointer go as "screen.input" in the engine's own form; for a
+/// protocol (frames of a 4-byte header length, a JSON header and a payload); the picture comes as "screen.video" - H.264, as Matgate's page in the
+/// browser gets it, decoded by Cisco's OpenH264 (<see cref="H264Codec"/>) - or, without that decoder and from a Matgate before 0.104.1, as "screen.tiles":
+/// pieces of the screen, BGRX rows in zlib, many times the data. Each is acknowledged, which paces Matgate. Keys and pointer go as "screen.input" in the engine's own form; for a
 /// connection the user may only watch, Matgate passes nothing on. Sound as PCM on request (screen.audio), the picture quality can change while it runs (screen.config); the clipboard
 /// both ways with text and - where Matgate's engine takes them (screen.ready clipImage "dib", RDP) - pictures: every screen.clip.* goes to Matgate as the engine's own client
 /// gets it, screen.clip and screen.clip.done come back (not while watching; files would need Matgate's download).
@@ -58,6 +60,14 @@ public sealed partial class MatgateScreen : IScreenBackend, IScreenMeter
     private int _colours;
     private bool _clipImages;
 
+    // The video (null: tiles). Only the task that reads touches these.
+    private OpenH264Decoder? _decoder;
+    private readonly BgrxPicture _decoded = new();
+    private long _askedForKey = long.MinValue / 2;
+
+    /// <summary>The last picture came as H.264 (tests, the status).</summary>
+    public bool IsVideo { get; private set; }
+
     private MatgateScreen(Uri uri, string token, MatgateAccount account, IScreenHost host)
     {
         _uri = uri;
@@ -67,7 +77,7 @@ public sealed partial class MatgateScreen : IScreenBackend, IScreenMeter
     }
 
     /// <summary>The session of a connection "über Matgate" with <see cref="RemoteConnection.SessionOnMatgate"/>, sized for the window.</summary>
-    public static MatgateScreen For(RemoteConnection connection, int fitWidth, int fitHeight, IScreenHost host)
+    public static MatgateScreen For(RemoteConnection connection, int fitWidth, int fitHeight, IScreenHost host, string? videoLibrary = null)
     {
         AccessPolicy.EnsureMatgateAllowed();
         var account = (connection.MatgateAccountId is { } accountId ? MatgateService.Find(accountId) : null)
@@ -84,14 +94,19 @@ public sealed partial class MatgateScreen : IScreenBackend, IScreenMeter
             throw new BusinessException(T("Eine Sitzung auf dem MatGate-Server gibt es für Remote Desktop und VNC.", "A session on the MatGate server is available for Remote Desktop and VNC."));
         }
 
-        return new MatgateScreen(ScreenUri(account.ServerUrl, matgateConnection, SessionTargets.QualityName(connection.Quality), connection.Resolution, fitWidth, fitHeight), token, account, host);
+        var decoder = videoLibrary is null ? null : H264Codec.Open(videoLibrary, out _);
+        var quality = UltraLow.IsChosen(connection) ? UltraLow.Name : SessionTargets.QualityName(connection.Quality);
+        return new MatgateScreen(ScreenUri(account.ServerUrl, matgateConnection, quality, connection.Resolution, fitWidth, fitHeight, video: decoder is not null), token, account, host)
+        {
+            _decoder = decoder,
+        };
     }
 
-    internal static Uri ScreenUri(string serverUrl, Guid connectionId, string quality, string resolution, int fitWidth, int fitHeight)
+    internal static Uri ScreenUri(string serverUrl, Guid connectionId, string quality, string resolution, int fitWidth, int fitHeight, bool video = false)
     {
         var builder = new UriBuilder(serverUrl.TrimEnd('/') + "/app/api/screen/" + connectionId.ToString("D"))
         {
-            Query = $"quality={Uri.EscapeDataString(quality)}&resolution={Uri.EscapeDataString(resolution)}&fitWidth={Math.Max(0, fitWidth)}&fitHeight={Math.Max(0, fitHeight)}",
+            Query = $"quality={Uri.EscapeDataString(quality)}&resolution={Uri.EscapeDataString(resolution)}&fitWidth={Math.Max(0, fitWidth)}&fitHeight={Math.Max(0, fitHeight)}" + (video ? "&picture=" + DeskApi.PictureH264 : ""),
         };
         builder.Scheme = builder.Scheme == Uri.UriSchemeHttps ? "wss" : "ws";
         return builder.Uri;
@@ -213,7 +228,7 @@ public sealed partial class MatgateScreen : IScreenBackend, IScreenMeter
         }
     }
 
-    /// <summary>Another picture quality while the session runs ("auto", "medium", "low", "fast"): Matgate changes its encoder at once.</summary>
+    /// <summary>Another picture quality while the session runs ("auto", "medium", "low", "fast", "ultra"): Matgate changes its encoder at once.</summary>
     public void Quality(string quality)
     {
         if (_desk is null)
@@ -249,7 +264,15 @@ public sealed partial class MatgateScreen : IScreenBackend, IScreenMeter
 
             socket.Dispose();
         }
+
+        // Never while the reading task may still decode with it: then that task's end lets it go.
+        if (_reading is null or { IsCompleted: true })
+        {
+            CloseDecoder();
+        }
     }
+
+    private void CloseDecoder() => Interlocked.Exchange(ref _decoder, null)?.Dispose();
 
     // ---- Matgate's messages ----
 
@@ -310,6 +333,7 @@ public sealed partial class MatgateScreen : IScreenBackend, IScreenMeter
             }
         }
 
+        CloseDecoder();
         _ready.TrySetException(new ScreenException(reason ?? T("Der MatGate-Server hat die Sitzung beendet.", "The MatGate server ended the session.")));
         _ended.TrySetResult(reason);
         EndLan();
@@ -367,6 +391,10 @@ public sealed partial class MatgateScreen : IScreenBackend, IScreenMeter
                     _host.Dirty(changed.X, changed.Y, changed.Width, changed.Height);
                 }
 
+                Post("screen.ack", new JsonObject { ["seq"] = data["seq"]?.GetValue<long>() ?? 0 });
+                break;
+            case "screen.video":
+                Video(payload);
                 Post("screen.ack", new JsonObject { ["seq"] = data["seq"]?.GetValue<long>() ?? 0 });
                 break;
             case "screen.cursor":
@@ -432,6 +460,56 @@ public sealed partial class MatgateScreen : IScreenBackend, IScreenMeter
         catch (Exception exception) when (exception is OperationCanceledException or InvalidOperationException or FormatException)
         {
         }
+    }
+
+    // A picture of the video over the whole desktop: the pointer moves in the desktop's size, a video Matgate made smaller is drawn larger again. One that
+    // cannot be decoded (the first is no key picture, one is missing) leaves the old picture there and asks for a key picture, at most twice a second.
+    private void Video(ReadOnlyMemory<byte> payload)
+    {
+        if (_decoder is not { } decoder)
+        {
+            return;
+        }
+
+        // Matgate's own engine encodes with BT.601.
+        var result = decoder.Decode(payload.Span, _decoded, YuvMatrix.Bt601);
+        if (result == H264Result.Failed && Environment.TickCount64 - _askedForKey >= 500)
+        {
+            _askedForKey = Environment.TickCount64;
+            Post("screen.key", []);
+        }
+
+        if (result != H264Result.Picture)
+        {
+            return;
+        }
+
+        int width, height;
+        lock (_frameGate)
+        {
+            if (_pixels is null)
+            {
+                Allocate(_decoded.Width, _decoded.Height);
+            }
+
+            if (_pixels is null)
+            {
+                return;
+            }
+
+            (width, height) = (_width, _height);
+            if (_decoded.Width == width && _decoded.Height == height)
+            {
+                Buffer.BlockCopy(_decoded.Pixels, 0, _pixels, 0, _pixels.Length);
+            }
+            else
+            {
+                PictureStretch.Draw(_decoded.Pixels, _decoded.Width, _decoded.Height, _pixels, width, height);
+            }
+        }
+
+        IsVideo = true;
+        _host.Dirty(0, 0, width, height);
     }
 
     // A piece of the screen into the picture; returns where it went.

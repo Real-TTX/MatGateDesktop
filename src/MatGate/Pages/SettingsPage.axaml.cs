@@ -61,6 +61,11 @@ public partial class SettingsPage : UserControl
         ConfirmCloseSwitch.IsCheckedChanged += (_, _) => Apply(() => SettingsService.Update(settings => settings with { ConfirmCloseSession = ConfirmCloseSwitch.IsChecked == true }));
         MonitorsChoice.SelectionChanged += (_, _) => Apply(() => SettingsService.Update(settings => settings with { Monitors = MonitorsChoice.SelectedIndex == 1 ? "all" : "one" }));
         FullBarChoice.SelectionChanged += (_, _) => Apply(() => SettingsService.Update(settings => settings with { FullScreenBar = FullBarChoice.SelectedIndex == 1 ? "always" : "edge" }));
+        VideoSwitch.IsCheckedChanged += (_, _) => Apply(() =>
+        {
+            SettingsService.Update(settings => settings with { SessionVideo = VideoSwitch.IsChecked == true });
+            VideoStateText.Text = H264Codec.StateText;
+        });
         StatusSwitch.IsCheckedChanged += (_, _) => Apply(() => SettingsService.Update(settings => settings with { ShowSessionStatus = StatusSwitch.IsChecked == true }));
         PyrowaveRow.IsVisible = MatgateScreen.HasPyrowave;
         PyrowaveSwitch.IsCheckedChanged += (_, _) => Apply(() => SettingsService.Update(settings => settings with { SessionPyrowave = PyrowaveSwitch.IsChecked == true }));
@@ -136,6 +141,9 @@ public partial class SettingsPage : UserControl
             MonitorsChoice.SelectedIndex = settings.Monitors == "all" ? 1 : 0;
             StatusSwitch.IsChecked = settings.ShowSessionStatus;
             PyrowaveSwitch.IsChecked = settings.SessionPyrowave;
+            VideoSwitch.IsChecked = settings.SessionVideo;
+            VideoRow.IsVisible = H264Codec.IsSupported; // Cisco has no decoder for Linux
+            VideoStateText.Text = H264Codec.StateText;
             FullBarChoice.SelectedIndex = settings.FullScreenBar == "always" ? 1 : 0;
             SshSystemSwitch.IsChecked = settings.SshInSystemTerminal;
             SyncLibrarySwitch.IsChecked = settings.Cloud.SyncLibrary;

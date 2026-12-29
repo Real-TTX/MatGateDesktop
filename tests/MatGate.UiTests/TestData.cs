@@ -20,6 +20,8 @@ internal sealed class TestData : IDisposable
         SettingsStore.Reset();
         LibraryStore.Reset();
         TokenStore.UseMemoryForTests(true);
+        H264Codec.ResetForTests();
+        H264Codec.FetchForTests = (_, _) => throw new HttpRequestException("offline in tests"); // tiles, unless a test brings the decoder
         CloudHandoff.Folder = Path.Combine(Folder, "handoff");
         AccessPolicy.UsePolicyReaderForTests(_ => false);
         AutostartService.UseInMemoryEntry(false);
@@ -41,6 +43,7 @@ internal sealed class TestData : IDisposable
 
     public void Dispose()
     {
+        H264Codec.ResetForTests();
         Ui.OpenExternalForTests = null;
         CloudSyncService.Stop();
         CloudClient.HandlerForTests = null;

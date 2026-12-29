@@ -93,6 +93,140 @@ public sealed partial class MatgateEndToEndTests
         Assert.False(MatgateService.Find(account.Id)!.IsSignedIn);
     }
 
+    /// <summary>
+    /// The picture of a session on a real Matgate as video, in "auto" and "Ultra sparsam": what comes, how much, and that both cover the whole desktop.
+    /// The numbers go to MATGATE_SCREENSHOTS/video.txt; something should move on the desktop. MATGATE_E2E_MBIT: over a line that slow.
+    /// </summary>
+    [AvaloniaFact]
+    public void The_picture_of_a_session_on_a_real_Matgate_comes_as_video()
+    {
+        if (Server is null)
+        {
+            return; // opt-in
+        }
+
+        using var data = new TestData();
+        H264Codec.FetchForTests = null; // the real one, from Cisco
+        SettingsService.Update(settings => settings with { ConfirmCloseSession = false });
+        var megabits = double.TryParse(Environment.GetEnvironmentVariable("MATGATE_E2E_MBIT"), System.Globalization.CultureInfo.InvariantCulture, out var given) ? given : 0;
+        using var line = megabits > 0 ? new SlowLine(new Uri(Server), megabits) : null;
+        var account = MatgateService.Save(new MatgateAccount { Name = "Matgate Test", ServerUrl = line?.Address ?? Server });
+        Wait(MatgateService.SignInAsync(account.Id, url => _ = Task.Run(() => AllowInBrowserAsync(url))), TimeSpan.FromSeconds(60));
+        var refresh = MatgateService.RefreshLibraryAsync(account.Id);
+        Wait(refresh, TimeSpan.FromSeconds(30));
+        var item = refresh.Result.Connections.First(one => one.Protocol == "rdp" && one.HasStoredLogin);
+        var connection = LibraryService.SaveConnection(MatgateService.AsConnection(account.Id, item) with { Resolution = "1280x800" });
+        var lines = new List<string>();
+        foreach (var (name, video, ultra) in new[] { ("tiles", false, false), ("auto", true, false), ("ultra", true, true) })
+        {
+            SettingsService.Update(settings => settings with { SessionVideo = video });
+            UltraLow.Choose(connection.Id, ultra);
+            var window = SessionWindow.Show(connection);
+            try
+            {
+                Until(() => window.IsConnected && window.HasPicture, 40);
+                Until(() => false, 4);
+                var screen = Assert.IsType<MatgateScreen>(window.View.BackendForE2E);
+                var (pictures, bytes, start) = (window.View.PicturesForE2E, screen.BytesReceived, DateTime.UtcNow);
+                Until(() => false, 12);
+                var seconds = (DateTime.UtcNow - start).TotalSeconds;
+                lines.Add(FormattableString.Invariant($"{name}: {(window.View.PicturesForE2E - pictures) / seconds:0.0} pictures/s, {(screen.BytesReceived - bytes) * 8 / seconds / 1e6:0.00} Mbit/s, video {screen.IsVideo}"));
+                if (Environment.GetEnvironmentVariable("MATGATE_SCREENSHOTS") is { } shots)
+                {
+                    Directory.CreateDirectory(shots);
+                    window.CaptureRenderedFrame()?.Save(Path.Combine(shots, $"video-{name}.png"));
+                    File.WriteAllLines(Path.Combine(shots, "video.txt"), lines);
+                }
+
+                Assert.Equal(video, screen.IsVideo);
+                Assert.Equal((1280, 800), ((int)window.PictureSize.Width, (int)window.PictureSize.Height));
+            }
+            finally
+            {
+                window.Close();
+                Until(() => false, 1);
+            }
+        }
+
+        static void Until(Func<bool> done, double seconds)
+        {
+            for (var end = DateTime.UtcNow.AddSeconds(seconds); DateTime.UtcNow < end && !done();)
+            {
+                Pump();
+            }
+        }
+    }
+
+    /// <summary>127.0.0.1 in front of the server, its answers no faster than the line given.</summary>
+    private sealed class SlowLine : IDisposable
+    {
+        private readonly System.Net.Sockets.TcpListener _listener = new(IPAddress.Loopback, 0);
+        private readonly Uri _server;
+        private readonly double _bytesPerSecond;
+
+        public SlowLine(Uri server, double megabits)
+        {
+            (_server, _bytesPerSecond) = (server, megabits * 125_000);
+            _listener.Start();
+            Address = $"http://127.0.0.1:{((IPEndPoint)_listener.LocalEndpoint).Port}";
+            _ = Task.Run(AcceptAsync);
+        }
+
+        public string Address { get; }
+
+        public void Dispose() => _listener.Dispose();
+
+        private async Task AcceptAsync()
+        {
+            try
+            {
+                while (true)
+                {
+                    _ = PassAsync(await _listener.AcceptTcpClientAsync());
+                }
+            }
+            catch (Exception exception) when (exception is System.Net.Sockets.SocketException or ObjectDisposedException or InvalidOperationException)
+            {
+                // closed
+            }
+        }
+
+        private async Task PassAsync(System.Net.Sockets.TcpClient near)
+        {
+            using var far = new System.Net.Sockets.TcpClient { ReceiveBufferSize = 16384 };
+            using (near)
+            {
+                try
+                {
+                    near.SendBufferSize = 16384;
+                    await far.ConnectAsync(_server.Host, _server.Port);
+                    await Task.WhenAny(near.GetStream().CopyToAsync(far.GetStream()), SlowlyAsync(far.GetStream(), near.GetStream()));
+                }
+                catch (Exception exception) when (exception is IOException or System.Net.Sockets.SocketException or ObjectDisposedException)
+                {
+                    // one end went away
+                }
+            }
+        }
+
+        private async Task SlowlyAsync(Stream from, Stream to)
+        {
+            var buffer = new byte[4096];
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            var free = 0.0;
+            while (await from.ReadAsync(buffer) is var count and > 0)
+            {
+                free = Math.Max(free, watch.Elapsed.TotalSeconds) + count / _bytesPerSecond;
+                if (free - watch.Elapsed.TotalSeconds is var wait and > 0.01)
+                {
+                    await Task.Delay(TimeSpan.FromSeconds(wait));
+                }
+
+                await to.WriteAsync(buffer.AsMemory(0, count));
+            }
+        }
+    }
+
     /// <summary>Writing back alone, without a test desktop: every kind, the login set, kept and removed (a Matgate from 0.103 on).</summary>
     [AvaloniaFact]
     public void Connections_of_a_real_Matgate_are_created_changed_and_deleted()

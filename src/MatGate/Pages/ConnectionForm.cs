@@ -657,6 +657,12 @@ public sealed class ConnectionForm : UserControl
         RemoteConnection? saved = null;
         if (_layout.Run(() => saved = LibraryService.SaveConnection(Collect(), NewPrivateKey())))
         {
+            if (_existing is { } before && before.Quality != saved!.Quality)
+            {
+                // Another quality chosen here counts, not the one a session was left in.
+                UltraLow.Choose(saved.Id, false);
+            }
+
             _existing = saved;
             _storage.Hide();
             var keyStored = SshKeys.IsStored(saved!.Id);
