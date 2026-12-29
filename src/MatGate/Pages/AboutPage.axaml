@@ -16,7 +16,7 @@
                 <TextBlock FontSize="{DynamicResource Mat.FontSize2xl}" FontWeight="SemiBold">
                   <Run Text="Mat" /><Run Text="Gate" Foreground="{DynamicResource Mat.AccentText}" />
                 </TextBlock>
-                <TextBlock Text="{mat:T 'MatGate Desktop – für Windows und macOS', 'MatGate Desktop – for Windows and macOS'}" FontWeight="SemiBold" />
+                <TextBlock Text="{mat:T 'MatGate Desktop – für Windows, macOS und Linux', 'MatGate Desktop – for Windows, macOS and Linux'}" FontWeight="SemiBold" />
                 <TextBlock Text="{mat:T 'Remote-Verbindungen verwalten – RDP, VNC und SSH', 'Manage remote connections – RDP, VNC and SSH'}" Theme="{StaticResource MatText.Muted}" />
                 <SelectableTextBlock x:Name="VersionText" FontSize="{DynamicResource Mat.FontSizeSm}" />
               </StackPanel>
