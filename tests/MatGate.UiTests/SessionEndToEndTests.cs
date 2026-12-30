@@ -50,14 +50,14 @@ public sealed class SessionEndToEndTests
             {
                 Dispatcher.UIThread.RunJobs();
                 AvaloniaHeadlessPlatform.ForceRenderTimerTick();
-                Thread.Sleep(50);
+                RunFor(TimeSpan.FromMilliseconds(50));
             }
 
             for (var settle = DateTime.UtcNow.AddSeconds(2); DateTime.UtcNow < settle;)
             {
                 Dispatcher.UIThread.RunJobs();
                 AvaloniaHeadlessPlatform.ForceRenderTimerTick();
-                Thread.Sleep(50);
+                RunFor(TimeSpan.FromMilliseconds(50));
             }
 
             if (Environment.GetEnvironmentVariable("MATGATE_SCREENSHOTS") is { } shots)
@@ -117,7 +117,7 @@ public sealed class SessionEndToEndTests
                 {
                     Dispatcher.UIThread.RunJobs();
                     AvaloniaHeadlessPlatform.ForceRenderTimerTick();
-                    Thread.Sleep(50);
+                    RunFor(TimeSpan.FromMilliseconds(50));
                 }
             }
 
@@ -185,7 +185,7 @@ public sealed class SessionEndToEndTests
             {
                 Dispatcher.UIThread.RunJobs();
                 AvaloniaHeadlessPlatform.ForceRenderTimerTick();
-                Thread.Sleep(50);
+                RunFor(TimeSpan.FromMilliseconds(50));
             }
 
             // the server may send the first picture in passes: let it finish before the screenshot
@@ -193,7 +193,7 @@ public sealed class SessionEndToEndTests
             {
                 Dispatcher.UIThread.RunJobs();
                 AvaloniaHeadlessPlatform.ForceRenderTimerTick();
-                Thread.Sleep(50);
+                RunFor(TimeSpan.FromMilliseconds(50));
             }
 
             var shots = Environment.GetEnvironmentVariable("MATGATE_SCREENSHOTS");
@@ -219,7 +219,7 @@ public sealed class SessionEndToEndTests
         for (var round = 0; round < 20; round++)
         {
             Dispatcher.UIThread.RunJobs();
-            Thread.Sleep(25);
+            RunFor(TimeSpan.FromMilliseconds(25));
         }
 
         Assert.Empty(SessionWindow.OpenSessions);

@@ -338,7 +338,7 @@ public sealed partial class MatgateEndToEndTests
         for (var round = 0; round < 20; round++)
         {
             Dispatcher.UIThread.RunJobs();
-            Thread.Sleep(25);
+            RunFor(TimeSpan.FromMilliseconds(25));
         }
     }
 
@@ -358,7 +358,7 @@ public sealed partial class MatgateEndToEndTests
     {
         Dispatcher.UIThread.RunJobs();
         AvaloniaHeadlessPlatform.ForceRenderTimerTick();
-        Thread.Sleep(50);
+        RunFor(TimeSpan.FromMilliseconds(50));
     }
 
     [GeneratedRegex("""<input type="hidden" name="([^"]+)" value="([^"]*)">""")]
