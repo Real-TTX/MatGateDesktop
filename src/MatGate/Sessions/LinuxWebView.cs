@@ -49,6 +49,7 @@ internal sealed unsafe class LinuxWebView : NativeControlHost
     private static readonly ConcurrentQueue<Action> Work = new();
     private static readonly Lazy<string?> Problem = new(StartGtk);
     private static readonly ConcurrentDictionary<nuint, bool> Pages = new();
+    private static readonly ManualResetEventSlim HasEnded = new();
 
     private readonly TaskCompletionSource _isMade = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private LinuxWebOptions _options = new("");
@@ -451,9 +452,29 @@ internal sealed unsafe class LinuxWebView : NativeControlHost
             if (isReady)
             {
                 gtk_main();
+                HasEnded.Set();
+                Thread.Sleep(Timeout.Infinite); // the thread stays: its own end would run code of GTK and WebKit once more, next to that of the process
             }
         }) { IsBackground = true, Name = "GTK" }.Start();
-        return started.Task.GetAwaiter().GetResult() ? null : "X11";
+        if (!started.Task.GetAwaiter().GetResult())
+        {
+            return "X11";
+        }
+
+        AppDomain.CurrentDomain.ProcessExit += (_, _) => EndGtk();
+        return null;
+    }
+
+    /// <summary>
+    /// The program ends, and before it the loop of GTK, once it has done what waits in its queue. Nothing else stops it: it would go on painting the page while
+    /// the end of the process takes the libraries apart. libX11 has given up its locks by then, and a few programs in a thousand crashed at that very last moment
+    /// (exit code 134 or 139): with everything saved, but the desktop said that they stopped unexpectedly. One second at most: a page that hangs does not hold up
+    /// the end.
+    /// </summary>
+    private static void EndGtk()
+    {
+        Enqueue(gtk_main_quit);
+        HasEnded.Wait(TimeSpan.FromSeconds(1));
     }
 
     // ---------------------------------------------------------------- what the page tells
@@ -599,6 +620,7 @@ internal sealed unsafe class LinuxWebView : NativeControlHost
     [DllImport(Gtk)] private static extern void gtk_disable_setlocale();
     [DllImport(Gtk)] private static extern int gtk_init_check(IntPtr count, IntPtr arguments);
     [DllImport(Gtk)] private static extern void gtk_main();
+    [DllImport(Gtk)] private static extern void gtk_main_quit();
     [DllImport(Gtk)] private static extern IntPtr gtk_window_new(int type);
     [DllImport(Gtk)] private static extern void gtk_window_set_default_size(IntPtr window, int width, int height);
     [DllImport(Gtk)] private static extern void gtk_widget_realize(IntPtr widget);
