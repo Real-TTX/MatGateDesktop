@@ -117,7 +117,8 @@ jobs:
       # MatGate.Tests: business layer, sync, setup; MatGate.UiTests: the UI rendered headless. The sessions against a real desktop
       # (SessionEndToEndTests) need MATGATE_E2E_DESKTOP and are skipped here.
       - name: Test
-        run: dotnet test MatGate.slnx -c Release --no-build --logger GitHubActions
+        timeout-minutes: 25
+        run: dotnet test MatGate.slnx -c Release --no-build --logger GitHubActions --blame-hang-timeout 8m
         env:
           MATGATE_SCREENSHOTS: ${{ github.workspace }}/screenshots
 
@@ -179,7 +180,8 @@ jobs:
 
       # The same tests as on Windows, here with the macOS defaults (Keychain, LaunchAgent).
       - name: Test
-        run: dotnet test MatGate.slnx -c Release --no-build --logger GitHubActions
+        timeout-minutes: 25
+        run: dotnet test MatGate.slnx -c Release --no-build --logger GitHubActions --blame-hang-timeout 8m
         env:
           MATGATE_SCREENSHOTS: ${{ github.workspace }}/screenshots
 
@@ -227,7 +229,8 @@ jobs:
 
       # The same tests as on Windows, here on Linux.
       - name: Test
-        run: dotnet test MatGate.slnx -c Release --no-build --logger GitHubActions
+        timeout-minutes: 25
+        run: dotnet test MatGate.slnx -c Release --no-build --logger GitHubActions --blame-hang-timeout 8m
         env:
           MATGATE_SCREENSHOTS: ${{ github.workspace }}/screenshots
 

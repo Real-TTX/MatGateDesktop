@@ -263,7 +263,7 @@ public sealed class SessionLocalEndToEndTests
         {
             Dispatcher.UIThread.RunJobs();
             AvaloniaHeadlessPlatform.ForceRenderTimerTick();
-            Thread.Sleep(50);
+            RunFor(TimeSpan.FromMilliseconds(50));
         }
     }
 

@@ -4,7 +4,6 @@ using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
 using Avalonia.Interactivity;
-using Avalonia.Threading;
 using Avalonia.VisualTree;
 using MatGate.Controls;
 using MatDesktop;
@@ -14,18 +13,7 @@ using MatGate.Core.Models;
 using MatGate.Pages;
 using MatGate.Sessions;
 
-[assembly: AvaloniaTestApplication(typeof(MatGate.UiTests.UiTestApp))]
-
 namespace MatGate.UiTests;
-
-/// <summary>The real app (App.axaml, themes, pages) rendered headless with Skia: real pixels, no screen needed.</summary>
-public static class UiTestApp
-{
-    public static AppBuilder BuildAvaloniaApp() =>
-        AppBuilder.Configure<App>()
-            .UseSkia()
-            .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false });
-}
 
 /// <summary>
 /// The main window driven like a user would (the sections, the forms, the toolbar, connecting) and screenshots of every page in light and
@@ -835,19 +823,6 @@ public sealed partial class UiTests
         window.Height = height;
         Settle(window);
         return window;
-    }
-
-    private static void Settle(Window? window = null)
-    {
-        for (var round = 0; round < 8; round++)
-        {
-            Dispatcher.UIThread.RunJobs();
-            AvaloniaHeadlessPlatform.ForceRenderTimerTick();
-            Thread.Sleep(15);
-        }
-
-        Dispatcher.UIThread.RunJobs();
-        window?.UpdateLayout();
     }
 
     private static void Save(Window window, string name)
